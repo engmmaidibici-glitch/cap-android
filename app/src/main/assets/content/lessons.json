@@ -1,0 +1,302 @@
+[
+  {
+    "id": 1,
+    "titleAr": "كل جملة فرنسية تحتاج فعلاً",
+    "explainAr": "في العربية نقول «أنا بحاجة إلى الملف» من دون فعل. في الفرنسية لا توجد جملة بلا فعل، فنقول حرفياً: «عندي حاجة إلى الملف».",
+    "templateFr": "J'ai besoin de …",
+    "templateAr": "أحتاج إلى…",
+    "examples": [
+      { "fr": "J'ai besoin du fichier des levés.", "ar": "أحتاج ملف الرفع المساحي." },
+      { "fr": "J'ai besoin de toi demain matin.", "ar": "أحتاجك غداً صباحاً." }
+    ],
+    "trap": { "wrongFr": "Je besoin du fichier.", "rightFr": "J'ai besoin du fichier.", "noteAr": "ومعها: de + le تصبح du." },
+    "tryPromptAr": "قل بالفرنسية: أحتاج المخطط قبل الجمعة.",
+    "tryExpectedFr": "J'ai besoin du plan avant vendredi.",
+    "ruleFr": "avoir besoin de + nom ou infinitif (de + le = du, de + les = des)"
+  },
+  {
+    "id": 2,
+    "titleAr": "الضمير قبل الفعل",
+    "explainAr": "في العربية نقول «أرسِلْ لي»، فيأتي الضمير بعد الفعل. في الفرنسية يأتي الضمير قبل الفعل مباشرةً، فنقول حرفياً: «عليك أن لي تُرسل».",
+    "templateFr": "Tu dois me + infinitif",
+    "templateAr": "عليك أن + فعل + لي",
+    "examples": [
+      { "fr": "Tu dois m'envoyer le profil en long avant vendredi.", "ar": "عليك أن ترسل لي المقطع الطولي قبل الجمعة." },
+      { "fr": "Le contrôleur veut nous voir demain.", "ar": "المراقب يريد أن يرانا غداً." }
+    ],
+    "trap": { "wrongFr": "Tu dois transmettre moi le fichier.", "rightFr": "Tu dois me transmettre le fichier.", "noteAr": "الضمير قبل الفعل. وقبل envoyer تُختصر me فتصبح m'envoyer." },
+    "tryPromptAr": "قل بالفرنسية: عليك أن ترسل لي المخطط هذا المساء.",
+    "tryExpectedFr": "Tu dois m'envoyer le plan ce soir.",
+    "ruleFr": "pronom complément (me, te, le, la, lui, nous, vous) juste avant l'infinitif : tu dois me + infinitif"
+  },
+  {
+    "id": 3,
+    "titleAr": "الماضي: ما حدث وانتهى",
+    "explainAr": "للكلام عن الماضي نحتاج كلمتين: j'ai ثم الفعل، مثل j'ai mangé أي «أكلتُ». أفعال الذهاب والمجيء تأخذ je suis بدل j'ai، مثل je suis venu.",
+    "templateFr": "J'ai … / Je suis …",
+    "templateAr": "فعلتُ… / ذهبتُ…",
+    "examples": [
+      { "fr": "Hier, on a terminé le décapage jusqu'au PK 2.", "ar": "أمس، أنهينا الكشط حتى الكيلومتر 2." },
+      { "fr": "Je suis allé sur le chantier ce matin.", "ar": "ذهبتُ إلى الورشة هذا الصباح." }
+    ],
+    "trap": { "wrongFr": "Hier, je terminé le décapage.", "rightFr": "Hier, j'ai terminé le décapage.", "noteAr": "لا تنسَ الكلمة الأولى j'ai قبل terminé." },
+    "tryPromptAr": "قل بالفرنسية: أرسلتُ التقرير أمس.",
+    "tryExpectedFr": "J'ai envoyé le rapport hier.",
+    "ruleFr": "passé composé : avoir ou être + participe passé (j'ai fait, nous avons mangé, je suis venu)"
+  },
+  {
+    "id": 4,
+    "titleAr": "أربعة قوالب تنقصك في الورشة",
+    "explainAr": "هذه أربعة قوالب كانت ناقصة في جملك. احفظ كل قالب كاملاً، ثم غيّر الكلمات التي بعده فقط.",
+    "templateFr": "reporter à … · sans + infinitif · il y a / il y avait … · ça correspond à …",
+    "templateAr": "تأجيل إلى… · من دون أن… · يوجد / كان يوجد… · هذا يطابق…",
+    "examples": [
+      { "fr": "La réunion est reportée à jeudi.", "ar": "الاجتماع مؤجَّل إلى الخميس." },
+      { "fr": "Il y avait de l'eau dans la fouille ce matin.", "ar": "كان هناك ماء في الحفرة هذا الصباح." }
+    ],
+    "trap": { "wrongFr": "Tu es parti sans informer moi.", "rightFr": "Tu es parti sans me prévenir.", "noteAr": "بعد sans يأتي الفعل كما هو، والضمير قبله." },
+    "tryPromptAr": "قل بالفرنسية: الكميات لا تطابق الأرض.",
+    "tryExpectedFr": "Les quantités ne correspondent pas au terrain.",
+    "ruleFr": "reporter à + date ; sans + infinitif ; il y a / il y avait ; correspondre à"
+  },
+  {
+    "id": 5,
+    "titleAr": "ما يجري الآن",
+    "explainAr": "عندما يسألك أحد: ماذا تفعل الآن؟ قل je suis en train de ثم الفعل كما هو. معناها حرفياً: «أنا في وسط أن أفعل».",
+    "templateFr": "Je suis en train de + infinitif",
+    "templateAr": "أنا بصدد…",
+    "examples": [
+      { "fr": "On est en train de compacter le remblai.", "ar": "نحن الآن ندمك الردم." },
+      { "fr": "Le topographe est en train d'implanter l'axe.", "ar": "المسّاح الآن يحدّد المحور على الأرض." }
+    ],
+    "trap": { "wrongFr": "Moi en train d'appeler le chauffeur.", "rightFr": "Je suis en train d'appeler le chauffeur.", "noteAr": "لا تنسَ الفعل: je suis." },
+    "tryPromptAr": "قل بالفرنسية: نحن الآن نصبّ الخرسانة.",
+    "tryExpectedFr": "On est en train de couler le béton.",
+    "ruleFr": "être en train de + infinitif (action en cours)"
+  },
+  {
+    "id": 6,
+    "titleAr": "كيف تسأل",
+    "explainAr": "في الحديث نسأل بأسهل طريقة: نضع est-ce que قبل الجملة العادية. أو نقول الجملة كما هي ونرفع الصوت في آخرها.",
+    "templateFr": "Est-ce que … ?",
+    "templateAr": "هل…؟",
+    "examples": [
+      { "fr": "Est-ce que le camion est arrivé ?", "ar": "هل وصلت الشاحنة؟" },
+      { "fr": "Tu arrives à quelle heure ?", "ar": "في أي ساعة تصل؟" }
+    ],
+    "trap": { "wrongFr": "Quoi tu fais maintenant ?", "rightFr": "Qu'est-ce que tu fais maintenant ?", "noteAr": "في أول السؤال نقول qu'est-ce que، أمّا quoi فمكانها آخر الجملة." },
+    "tryPromptAr": "قل بالفرنسية: متى تصل الشاحنة؟",
+    "tryExpectedFr": "Quand est-ce que le camion arrive ?",
+    "ruleFr": "poser une question : est-ce que + phrase, ou phrase + intonation montante ; où, quand, pourquoi, combien"
+  },
+  {
+    "id": 7,
+    "titleAr": "«يجب أن»: ما يلزم فعله",
+    "explainAr": "عبارة il faut تعني «يجب». بعد il faut que يتغيّر شكل بعض الأفعال، مثل est التي تصبح soit. احفظ الجملة كاملة كما هي.",
+    "templateFr": "Il faut que …",
+    "templateAr": "يجب أن…",
+    "examples": [
+      { "fr": "Il faut que tu viennes demain à 7 h.", "ar": "يجب أن تأتي غداً الساعة السابعة." },
+      { "fr": "Il faut que le labo fasse l'essai avant le bétonnage.", "ar": "يجب أن يُجري المختبر الاختبار قبل صبّ الخرسانة." }
+    ],
+    "trap": { "wrongFr": "Il faut que le rapport est prêt.", "rightFr": "Il faut que le rapport soit prêt.", "noteAr": "بعد il faut que تصبح est هكذا: soit." },
+    "tryPromptAr": "قل بالفرنسية: يجب أن تكون الشاحنة هنا الساعة الثامنة.",
+    "tryExpectedFr": "Il faut que le camion soit là à 8 h.",
+    "ruleFr": "il faut + infinitif ; il faut que + subjonctif (soit, fasse, vienne, puisse)"
+  },
+  {
+    "id": 8,
+    "titleAr": "الطلب بأدب",
+    "explainAr": "مع الرقابة والإدارة نطلب بلطف. بدل الأمر نسأل: «هل يمكنكم أن…؟» أو نقول: «أودّ…».",
+    "templateFr": "Est-ce que vous pourriez … ?",
+    "templateAr": "هل يمكنكم أن…؟",
+    "examples": [
+      { "fr": "Est-ce que vous pourriez me renvoyer le PV signé ?", "ar": "هل يمكنكم أن تعيدوا إليّ المحضر موقَّعاً؟" },
+      { "fr": "Je voudrais une copie du planning, s'il vous plaît.", "ar": "أودّ نسخة من الجدول الزمني، من فضلكم." }
+    ],
+    "trap": { "wrongFr": "Je veux le PV maintenant.", "rightFr": "Je voudrais le PV, s'il vous plaît.", "noteAr": "عبارة Je veux قوية مع المسؤولين. قل Je voudrais." },
+    "tryPromptAr": "قل بالفرنسية: هل يمكنكم أن ترسلوا لي المخطط؟",
+    "tryExpectedFr": "Est-ce que vous pourriez m'envoyer le plan ?",
+    "ruleFr": "demande polie : est-ce que vous pourriez + infinitif ? ; je voudrais + nom ; s'il vous plaît"
+  },
+  {
+    "id": 9,
+    "titleAr": "الأرقام والنقاط الكيلومترية",
+    "explainAr": "النقطة الكيلومترية رقمان: الكيلومترات ثم الأمتار، ونقرأ العلامة + بينهما. والأعداد 70 و80 و90 تُبنى بالحساب: 60+10، و4×20، و4×20+10.",
+    "templateFr": "du PK … au PK …",
+    "templateAr": "من الكيلومتر… إلى الكيلومتر…",
+    "examples": [
+      { "fr": "Le décapage est terminé du PK 0+000 au PK 1+200.", "ar": "انتهى الكشط من الكيلومتر 0+000 إلى الكيلومتر 1+200." },
+      { "fr": "Il reste quatre-vingts mètres de caniveau.", "ar": "بقي ثمانون متراً من القناة." }
+    ],
+    "trap": { "wrongFr": "au PK un virgule deux cents", "rightFr": "au PK un plus deux cents", "noteAr": "العلامة + في النقطة الكيلومترية تُقرأ plus." },
+    "tryPromptAr": "قل بالفرنسية: الردم منتهٍ حتى الكيلومتر 2+500.",
+    "tryExpectedFr": "Le remblai est terminé jusqu'au PK 2+500.",
+    "ruleFr": "nombres et PK : du PK 1+200 au PK 2+500 (lu « plus ») ; soixante-dix, quatre-vingts, quatre-vingt-dix"
+  },
+  {
+    "id": 10,
+    "titleAr": "الأيام والساعات",
+    "explainAr": "قبل اسم اليوم لا نضع حرفاً: نقول jeudi وحدها. قبل الساعة نضع à، وقبل آخر موعد نضع avant.",
+    "templateFr": "On se voit … à … h.",
+    "templateAr": "نلتقي يوم… الساعة…",
+    "examples": [
+      { "fr": "La réunion de chantier est jeudi à 9 h.", "ar": "اجتماع الورشة يوم الخميس الساعة التاسعة." },
+      { "fr": "Le béton doit être livré avant 10 h.", "ar": "يجب أن تُسلَّم الخرسانة قبل العاشرة." }
+    ],
+    "trap": { "wrongFr": "On se voit dans jeudi.", "rightFr": "On se voit jeudi.", "noteAr": "قبل أسماء الأيام لا نضع dans ولا أي حرف." },
+    "tryPromptAr": "قل بالفرنسية: نلتقي يوم الاثنين الساعة الثامنة صباحاً.",
+    "tryExpectedFr": "On se voit lundi à 8 h du matin.",
+    "ruleFr": "dates et heures : lundi (sans préposition), à 8 h, avant vendredi, dans une heure, le 15 janvier"
+  },
+  {
+    "id": 11,
+    "titleAr": "المكالمة الهاتفية",
+    "explainAr": "في الهاتف نحيّي، ثم نقول سبب الاتصال في جملة واحدة. وإذا لم نفهم، نطلب أن يعيد الكلام ببطء.",
+    "templateFr": "Je vous appelle pour …",
+    "templateAr": "أتّصل بكم بخصوص…",
+    "examples": [
+      { "fr": "Allô, bonjour. Je vous appelle pour la livraison des buses.", "ar": "ألو، مرحباً. أتّصل بكم بخصوص توريد الأنابيب." },
+      { "fr": "Je n'entends pas bien, je vous rappelle tout de suite.", "ar": "لا أسمع جيداً، سأعاود الاتصال بكم حالاً." }
+    ],
+    "trap": { "wrongFr": "Je appelle vous pour le camion.", "rightFr": "Je vous appelle pour le camion.", "noteAr": "الضمير vous قبل الفعل، كما في الدرس 2." },
+    "tryPromptAr": "قل بالفرنسية: أتّصل بك بخصوص الشاحنة.",
+    "tryExpectedFr": "Je t'appelle pour le camion.",
+    "ruleFr": "au téléphone : je vous appelle pour + nom ; vous pouvez répéter ? ; je vous rappelle"
+  },
+  {
+    "id": 12,
+    "titleAr": "إعطاء التعليمات للفريق",
+    "explainAr": "أعطِ التعليمات بالترتيب: d'abord ثم ensuite. ومع كل خطوة قل tu vas ثم الفعل كما هو، فلا تحتاج إلى تصريف صعب.",
+    "templateFr": "D'abord tu vas + infinitif, ensuite …",
+    "templateAr": "أولاً ستفعل…، ثم…",
+    "examples": [
+      { "fr": "D'abord tu vas arroser, ensuite tu vas compacter.", "ar": "أولاً ترشّ الماء، ثم تدمك." },
+      { "fr": "Vous allez décaper jusqu'au PK 1+500 aujourd'hui.", "ar": "ستكشطون اليوم حتى الكيلومتر 1+500." }
+    ],
+    "trap": { "wrongFr": "Toi commencer au PK 2.", "rightFr": "Tu vas commencer au PK 2.", "noteAr": "تحتاج فعلاً قبل commencer، مثل tu vas." },
+    "tryPromptAr": "قل بالفرنسية: أولاً ستنظّف الخندق، ثم ترشّ الماء.",
+    "tryExpectedFr": "D'abord tu vas nettoyer le fossé, ensuite tu vas arroser.",
+    "ruleFr": "donner des consignes : d'abord tu vas + infinitif, ensuite… ; impératif simple (commence, mets, arrose)"
+  },
+  {
+    "id": 13,
+    "titleAr": "الرفض بأدب",
+    "explainAr": "لا نقول non وحدها. نقول ما لا نستطيعه، ثم نقترح حلاً آخر.",
+    "templateFr": "Je ne peux pas …, mais je vous propose de …",
+    "templateAr": "لا أستطيع…، لكن أقترح عليكم أن…",
+    "examples": [
+      { "fr": "Je ne peux pas valider ce bon, il n'est pas signé.", "ar": "لا أستطيع اعتماد هذا السند، فهو غير موقَّع." },
+      { "fr": "Ce n'est pas possible aujourd'hui, mais je vous propose demain matin.", "ar": "هذا غير ممكن اليوم، لكن أقترح عليكم صباح الغد." }
+    ],
+    "trap": { "wrongFr": "Je pas peux venir demain.", "rightFr": "Je ne peux pas venir demain.", "noteAr": "النفي كلمتان حول الفعل: ne قبله و pas بعده." },
+    "tryPromptAr": "قل بالفرنسية: لا أستطيع أن أرسل لك الملف اليوم.",
+    "tryExpectedFr": "Je ne peux pas t'envoyer le fichier aujourd'hui.",
+    "ruleFr": "refuser poliment : je ne peux pas + infinitif, mais je vous propose de + infinitif"
+  },
+  {
+    "id": 14,
+    "titleAr": "الاعتذار",
+    "explainAr": "نعتذر في جملة قصيرة، ثم نقول السبب، ثم ما سنفعله الآن. لا تُطِل الاعتذار.",
+    "templateFr": "Excusez-moi pour …",
+    "templateAr": "أعتذر عن…",
+    "examples": [
+      { "fr": "Excusez-moi pour le retard, le camion est tombé en panne.", "ar": "أعتذر عن التأخير، تعطّلت الشاحنة." },
+      { "fr": "Désolé, je n'ai pas vu votre message.", "ar": "آسف، لم أرَ رسالتكم." }
+    ],
+    "trap": { "wrongFr": "Désolé pour je suis en retard.", "rightFr": "Désolé pour le retard.", "noteAr": "بعد pour يأتي اسم، لا جملة." },
+    "tryPromptAr": "قل بالفرنسية: آسف على التأخير، كان الطريق مقطوعاً.",
+    "tryExpectedFr": "Désolé pour le retard, la route était coupée.",
+    "ruleFr": "s'excuser : désolé pour + nom ; excusez-moi pour + nom ; puis la cause et la solution"
+  },
+  {
+    "id": 15,
+    "titleAr": "الإبلاغ عن حادثة",
+    "explainAr": "نروي الحادثة بالترتيب: متى وأين، ثم ما رأيناه، ثم ما فعلناه. الأفعال في الماضي، كما في الدرس 3.",
+    "templateFr": "Vers … h, nous avons constaté que …",
+    "templateAr": "نحو الساعة…، لاحظنا أن…",
+    "examples": [
+      { "fr": "Vers 2 h du matin, le gardien a surpris un homme en train de siphonner du carburant.", "ar": "نحو الثانية فجراً، ضبط الحارس رجلاً وهو يسحب الوقود." },
+      { "fr": "Il n'y a pas de blessé. Je vous rends compte.", "ar": "لا يوجد مصاب. أُطلعكم على الوضع." }
+    ],
+    "trap": { "wrongFr": "Hier soir, le gardien voit un voleur.", "rightFr": "Hier soir, le gardien a vu un voleur.", "noteAr": "الحادثة انتهت، فالفعل في الماضي: a vu لا voit." },
+    "tryPromptAr": "قل بالفرنسية: نحو الساعة الثالثة، لاحظنا أن الخزّان فارغ.",
+    "tryExpectedFr": "Vers 3 h, nous avons constaté que le réservoir était vide.",
+    "ruleFr": "rendre compte d'un incident : vers … h, nous avons constaté que… ; passé composé pour les faits ; je vous rends compte"
+  },
+  {
+    "id": 16,
+    "titleAr": "مقارنة الكميات",
+    "explainAr": "لنقارن نضع الكلمة بين plus و que، أي «أكثر من». وللفرق بالأرقام نقول: un écart de.",
+    "templateFr": "Il y a un écart de … entre … et …",
+    "templateAr": "هناك فرق قدره… بين… و…",
+    "examples": [
+      { "fr": "Il y a un écart de 300 m³ entre l'attachement et le levé.", "ar": "هناك فرق قدره 300 متر مكعب بين محضر القياسات والرفع المساحي." },
+      { "fr": "Le déblai est plus important que prévu.", "ar": "الحفر أكبر ممّا كان متوقَّعاً." }
+    ],
+    "trap": { "wrongFr": "Le remblai est plus important de le déblai.", "rightFr": "Le remblai est plus important que le déblai.", "noteAr": "«من» في المقارنة تصبح que، لا de." },
+    "tryPromptAr": "قل بالفرنسية: الحفر أكثر من الردم.",
+    "tryExpectedFr": "Il y a plus de déblai que de remblai.",
+    "ruleFr": "comparer : plus / moins … que ; plus de … que de ; un écart de … entre … et …"
+  },
+  {
+    "id": 17,
+    "titleAr": "الكلام عن الغد",
+    "explainAr": "للمستقبل القريب نضع aller قبل الفعل، مثل «سوف» في العربية. الفعل بعدها يبقى كما هو.",
+    "templateFr": "On va + infinitif",
+    "templateAr": "سوف نفعل…",
+    "examples": [
+      { "fr": "Demain, on va attaquer la couche de base.", "ar": "غداً سنبدأ طبقة الأساس." },
+      { "fr": "Je vais passer au labo cet après-midi.", "ar": "سأمرّ على المختبر بعد ظهر اليوم." }
+    ],
+    "trap": { "wrongFr": "Demain, je vais commence le bétonnage.", "rightFr": "Demain, je vais commencer le bétonnage.", "noteAr": "بعد je vais يبقى الفعل بصيغة المصدر: commencer." },
+    "tryPromptAr": "قل بالفرنسية: سنصبّ العبّارة يوم السبت.",
+    "tryExpectedFr": "On va couler le dalot samedi.",
+    "ruleFr": "futur proche : aller + infinitif (on va commencer, je ne vais pas pouvoir)"
+  },
+  {
+    "id": 18,
+    "titleAr": "الشرط: «إذا»",
+    "explainAr": "بعد si نستعمل الحاضر، لا المستقبل. ثم نقول النتيجة: ماذا سنفعل.",
+    "templateFr": "Si …, on va …",
+    "templateAr": "إذا…، سنفعل…",
+    "examples": [
+      { "fr": "S'il pleut demain, on arrête le compactage.", "ar": "إذا أمطرت غداً، نوقف الدمك." },
+      { "fr": "Si le camion n'arrive pas à 10 h, tu m'appelles.", "ar": "إذا لم تصل الشاحنة الساعة العاشرة، اتّصل بي." }
+    ],
+    "trap": { "wrongFr": "Si il va pleuvoir, on arrête.", "rightFr": "S'il pleut, on arrête.", "noteAr": "بعد si نستعمل الحاضر. و si il تصبح s'il." },
+    "tryPromptAr": "قل بالفرنسية: إذا انتهيتَ قبل الظهر، اتّصل بي.",
+    "tryExpectedFr": "Si tu finis avant midi, tu m'appelles.",
+    "ruleFr": "condition : si + présent, puis présent ou futur proche (s'il pleut, on arrête)"
+  },
+  {
+    "id": 19,
+    "titleAr": "إبداء الرأي",
+    "explainAr": "لتقول رأيك ابدأ بـ je pense que ثم جملة كاملة. وأمام الرقابة يكون الرأي ألطف مع il me semble que.",
+    "templateFr": "Je pense que …",
+    "templateAr": "أظنّ أن…",
+    "examples": [
+      { "fr": "À mon avis, il faut mettre une buse à cet endroit.", "ar": "في رأيي، يجب وضع أنبوب في هذا المكان." },
+      { "fr": "Je pense que les quantités sont correctes.", "ar": "أظنّ أن الكميات صحيحة." }
+    ],
+    "trap": { "wrongFr": "Je pense les quantités sont correctes.", "rightFr": "Je pense que les quantités sont correctes.", "noteAr": "بعد je pense لا تنسَ que." },
+    "tryPromptAr": "قل بالفرنسية: في رأيي، الردم غير مدموك جيداً.",
+    "tryExpectedFr": "À mon avis, le remblai n'est pas bien compacté.",
+    "ruleFr": "donner son avis : je pense que / à mon avis / il me semble que + phrase ; je suis d'accord"
+  },
+  {
+    "id": 20,
+    "titleAr": "اختتام الاجتماع",
+    "explainAr": "في آخر الاجتماع نلخّص ما اتّفقنا عليه: من يفعل ماذا، ومتى. ثم نشكر الجميع.",
+    "templateFr": "Donc, on retient que …",
+    "templateAr": "إذن، نتّفق على أن…",
+    "examples": [
+      { "fr": "Donc, on retient que le topographe envoie les profils jeudi.", "ar": "إذن، نتّفق على أن يرسل المسّاح المقاطع يوم الخميس." },
+      { "fr": "Merci à tous. La prochaine réunion est lundi à 9 h.", "ar": "شكراً للجميع. الاجتماع القادم يوم الاثنين الساعة التاسعة." }
+    ],
+    "trap": { "wrongFr": "Merci pour tous.", "rightFr": "Merci à tous.", "noteAr": "نشكر الأشخاص بـ à، ونشكر على الأشياء بـ pour." },
+    "tryPromptAr": "قل بالفرنسية: إذن، نتّفق على أن نبدأ الردم يوم الاثنين.",
+    "tryExpectedFr": "Donc, on retient qu'on commence le remblai lundi.",
+    "ruleFr": "clôturer une réunion : donc, on retient que… ; qui fait quoi et quand ; merci à tous"
+  }
+]

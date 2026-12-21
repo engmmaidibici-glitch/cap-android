@@ -1,0 +1,137 @@
+[
+  {
+    "id": "mission-controle",
+    "titleAr": "اجتماع مع مكتب الرقابة",
+    "roleFr": "le contrôleur de la mission de contrôle",
+    "roleAr": "المراقب من مكتب الرقابة",
+    "openingFr": "Bonjour. Les quantités de remblai du dernier décompte me semblent élevées. Vous pouvez m'expliquer ?",
+    "goalAr": "اشرح كيف حسبتم كميات الردم، واقترح أن تتحقّقوا منها معاً على الأرض.",
+    "pressure": 2
+  },
+  {
+    "id": "incident-chantier",
+    "titleAr": "سرقة وقود ليلاً في الورشة",
+    "roleFr": "le directeur technique de l'entreprise",
+    "roleAr": "المدير التقني للشركة",
+    "openingFr": "Allô, bonjour. On me dit qu'il y a eu un vol de carburant cette nuit. Qu'est-ce qui s'est passé ?",
+    "goalAr": "احكِ ما حدث بالترتيب: متى وأين، وماذا رأى الحارس، وماذا فعلتم بعد ذلك.",
+    "pressure": 2
+  },
+  {
+    "id": "pression-collegue",
+    "titleAr": "زميل مستعجل يضغط عليك ويقاطعك",
+    "roleFr": "un collègue conducteur de travaux, pressé et sûr de lui, qui coupe la parole",
+    "roleAr": "زميل مدير أشغال، مستعجل وواثق من نفسه، يقاطع الكلام",
+    "openingFr": "Écoute, j'ai besoin de ta niveleuse demain toute la journée. Tu me l'envoies à 7 h, d'accord ?",
+    "goalAr": "لا تعطِه الآلة اليوم كله: اشرح حاجتك واقترح حلاً، وأكمل جملتك حتى لو قاطعك.",
+    "pressure": 3
+  },
+  {
+    "id": "fournisseur",
+    "titleAr": "مورّد يؤخّر التوريد",
+    "roleFr": "le commercial du fournisseur de granulats",
+    "roleAr": "مندوب مورّد الحصى",
+    "openingFr": "Bonjour, ici le fournisseur de granulats. Désolé, nos camions ne pourront pas livrer aujourd'hui.",
+    "goalAr": "احصل منه على يوم توريد مؤكَّد وكمية واضحة، وذكّره بأن التأخير يوقف العمل في الورشة.",
+    "pressure": 2
+  },
+  {
+    "id": "projeteur-retard",
+    "titleAr": "المصمّم متأخّر في المقطع الطولي",
+    "roleFr": "le projeteur du bureau d'études",
+    "roleAr": "المصمّم في مكتب الدراسات",
+    "openingFr": "Bonjour chef. Le profil en long n'est pas encore fini, il me manque des points du levé.",
+    "goalAr": "افهم ما ينقصه بالضبط، وحدّد معه موعد تسليم جديداً لا يتأخّر عنه.",
+    "pressure": 1
+  },
+  {
+    "id": "chef-chantier-instructions",
+    "titleAr": "تعليمات الغد لرئيس الورشة",
+    "roleFr": "le chef de chantier",
+    "roleAr": "رئيس الورشة",
+    "openingFr": "Bonsoir chef. Pour demain, on fait quoi ? On continue le remblai ou on commence les fossés ?",
+    "goalAr": "أعطِه تعليمات الغد بالترتيب: من أين يبدأ، وبأي آليات، وماذا ينهي قبل المساء.",
+    "pressure": 1
+  },
+  {
+    "id": "appel-telephone",
+    "titleAr": "مكالمة: شاحنة معطّلة على الطريق",
+    "roleFr": "le chauffeur d'un camion de latérite, au téléphone",
+    "roleAr": "سائق شاحنة تنقل التربة، على الهاتف",
+    "openingFr": "Allô chef ? Le camion est tombé en panne sur la route, juste après le village. Je fais comment ?",
+    "goalAr": "اعرف مكانه بالضبط وما العطل، وقل له ماذا يفعل الآن ومن سيأتي لمساعدته.",
+    "pressure": 2
+  },
+  {
+    "id": "reunion-direction",
+    "titleAr": "عرض تقدّم الأشغال أمام الإدارة",
+    "roleFr": "le directeur des opérations, en réunion de direction",
+    "roleAr": "مدير العمليات في اجتماع الإدارة",
+    "openingFr": "Bonjour à tous. On commence par la route. Où en êtes-vous cette semaine ?",
+    "goalAr": "اعرض ما أُنجز هذا الأسبوع، وأهمّ مشكلة، وما تحتاجه من الإدارة.",
+    "pressure": 2
+  },
+  {
+    "id": "laboratoire-essais",
+    "titleAr": "نتائج اختبارات الدمك",
+    "roleFr": "le technicien du laboratoire",
+    "roleAr": "فنّي المختبر",
+    "openingFr": "Bonjour. J'ai les résultats des essais. Au PK 3, le compactage est à 92 %, alors qu'on demande 95 %.",
+    "goalAr": "افهم النتيجة، وقرّر معه ما العمل: إعادة الدمك، ثم اختبار جديد، ومتى.",
+    "pressure": 1
+  },
+  {
+    "id": "topo-levés",
+    "titleAr": "تسليم ملفات الرفع المساحي",
+    "roleFr": "le topographe",
+    "roleAr": "المسّاح",
+    "openingFr": "Bonjour chef. On a fini les levés du tronçon, mais le drone n'a pas couvert la zone de la rivière.",
+    "goalAr": "اطلب الملفات مع موعد تسليم، وقرّر كيف يُرفع الجزء الناقص.",
+    "pressure": 1
+  },
+  {
+    "id": "livraison-prefa",
+    "titleAr": "طلب قطع مسبقة الصنع",
+    "roleFr": "le responsable de l'atelier des préfabriqués",
+    "roleAr": "مسؤول قسم القطع مسبقة الصنع",
+    "openingFr": "Bonjour. Vous voulez combien de buses de 800 pour la semaine prochaine ? Et on les livre où ?",
+    "goalAr": "حدّد الكمية والقطر ويوم التسليم ومكانه بوضوح، ثم اطلب منه أن يعيد الطلب لتتأكّد أنه فهم.",
+    "pressure": 1
+  },
+  {
+    "id": "test-dimanche",
+    "titleAr": "اختبار الأحد: أسبوعك في ثلاث دقائق",
+    "roleFr": "l'examinateur du test du dimanche",
+    "roleAr": "الممتحِن",
+    "openingFr": "Bonjour. Pendant trois minutes, parlez-moi de votre semaine de travail.",
+    "goalAr": "تحدّث ثلاث دقائق عن أسبوعك في العمل، من دون توقّف طويل.",
+    "pressure": 1
+  },
+  {
+    "id": "mecanicien-panne",
+    "titleAr": "آلية متوقّفة تنتظر قطعة غيار",
+    "roleFr": "le mécanicien de l'atelier",
+    "roleAr": "الميكانيكي",
+    "openingFr": "Chef, la niveleuse est arrêtée. Il faut changer une pièce, et on ne l'a pas au magasin.",
+    "goalAr": "اعرف ما القطعة ومتى تصل، وقرّر كيف يستمرّ العمل في الأثناء.",
+    "pressure": 1
+  },
+  {
+    "id": "village-poussiere",
+    "titleAr": "شكوى القرية من الغبار",
+    "roleFr": "le chef du village voisin",
+    "roleAr": "رئيس القرية المجاورة",
+    "openingFr": "Bonjour. Avec vos camions, il y a trop de poussière dans le village. Les enfants toussent.",
+    "goalAr": "استمع إلى الشكوى باحترام، واشرح ماذا ستفعل ومتى، مثل رشّ الطريق بالماء.",
+    "pressure": 2
+  },
+  {
+    "id": "gardiennage-nuit",
+    "titleAr": "نقص الحرّاس ليلاً",
+    "roleFr": "le superviseur de la société de gardiennage",
+    "roleAr": "مشرف شركة الحراسة",
+    "openingFr": "Bonsoir. Ce soir, je n'ai que deux agents pour tout le site. Ce n'est pas suffisant.",
+    "goalAr": "قرّر معه أين يقف الحارسان، وما الذي يُحمى أولاً، ومتى يأتي حارس ثالث.",
+    "pressure": 2
+  }
+]
