@@ -17,7 +17,7 @@
   {
     "id": 2,
     "titleAr": "الضمير قبل الفعل",
-    "explainAr": "في العربية نقول «أرسِلْ لي»، فيأتي الضمير بعد الفعل. في الفرنسية يأتي الضمير قبل الفعل مباشرةً، فنقول حرفياً: «عليك أن لي تُرسل».",
+    "explainAr": "في العربية نقول «عليك أن ترسل لي»، فيأتي الضمير بعد الفعل. في الفرنسية يأتي الضمير قبل الفعل مباشرةً، فنقول حرفياً: «عليك أن لي تُرسل». إلا في الأمر، فيأتي بعده: Envoie-moi، Excusez-moi.",
     "templateFr": "Tu dois me + infinitif",
     "templateAr": "عليك أن + فعل + لي",
     "examples": [
@@ -27,7 +27,7 @@
     "trap": { "wrongFr": "Tu dois transmettre moi le fichier.", "rightFr": "Tu dois me transmettre le fichier.", "noteAr": "الضمير قبل الفعل. وقبل envoyer تُختصر me فتصبح m'envoyer." },
     "tryPromptAr": "قل بالفرنسية: عليك أن ترسل لي المخطط هذا المساء.",
     "tryExpectedFr": "Tu dois m'envoyer le plan ce soir.",
-    "ruleFr": "pronom complément (me, te, le, la, lui, nous, vous) juste avant l'infinitif : tu dois me + infinitif"
+    "ruleFr": "pronom complément (me, te, le, la, lui, nous, vous) juste avant le verbe : tu dois me + infinitif, je t'envoie ; sauf à l'impératif affirmatif : envoie-moi"
   },
   {
     "id": 3,
