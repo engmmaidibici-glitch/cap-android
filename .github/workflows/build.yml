@@ -1,0 +1,78 @@
+name: Build APK
+
+on:
+  push:
+    branches-ignore: [ build-log ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Test
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle testReleaseUnitTest --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee -a build.log
+
+      # When the tests or the build fail, keep the errors on a side branch so they can be read and fixed.
+      - name: Save the log of a failed build
+        if: failure()
+        run: |
+          mkdir -p /tmp/log
+          touch build.log
+          grep -n -E "^e: |error:|FAILED|What went wrong" -A 6 build.log | head -400 > /tmp/log/errors.txt || true
+          python3 - > /tmp/log/tests.txt <<'PY' || true
+          import glob
+          import xml.etree.ElementTree as ET
+          for path in sorted(glob.glob("app/build/test-results/**/*.xml", recursive=True)):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  for failure in case.findall("failure"):
+                      print(case.get("classname"), case.get("name"))
+                      print((failure.text or failure.get("message") or "")[:2000])
+          PY
+          tail -150 build.log > /tmp/log/tail.txt
+          echo "${{ github.sha }} ${{ github.ref_name }} run ${{ github.run_number }}" > /tmp/log/run.txt
+          cd /tmp/log && git init -q -b build-log && git config user.name "build" && git config user.email "build@users.noreply.github.com"
+          git add . && git commit -q -m "build log of run ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" build-log
+
+      # Only main publishes an APK.
+      - name: Rename APK
+        if: github.ref == 'refs/heads/main'
+        run: cp app/build/outputs/apk/release/app-release.apk Cap-v${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: Cap-v${{ github.run_number }}
+          path: Cap-v${{ github.run_number }}.apk
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Cap v${{ github.run_number }}
+          files: Cap-v${{ github.run_number }}.apk
+          make_latest: true
