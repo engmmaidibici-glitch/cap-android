@@ -17,6 +17,7 @@ class MainActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         root.addView(line(Brand.APP_TAGLINE, 28f, R.color.accent))
+        root.addView(line(Txt.TODAY_PLAN, 18f, R.color.ink))
         setContentView(root)
     }
 
