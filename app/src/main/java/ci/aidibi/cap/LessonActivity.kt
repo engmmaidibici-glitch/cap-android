@@ -80,7 +80,7 @@ class LessonActivity : PracticeActivity() {
         t.addView(fr(lesson.templateFr, 22f, pal.ink, 800).apply { setLineHeight(sp(28f)) }, lp(MATCH, WRAP, t = dp(4)))
         t.addView(label(lesson.templateAr, 14f, body, 400, 4), lp(MATCH, WRAP, t = dp(2)))
         c.addView(t, lp(0, WRAP, 1f))
-        // R30: never «…» or "+ infinitif" aloud.
+        // R30b: whole French only, never «…» or "+ infinitif" aloud.
         c.addView(speakerButton(Txt.LISTEN_TEMPLATE, pal.card, 20) { LessonText.templateSpeech(lesson) }, lp(dp(44), dp(44), l = dp(12)))
         return c
     }

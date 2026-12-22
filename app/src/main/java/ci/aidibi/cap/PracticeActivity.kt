@@ -165,20 +165,26 @@ abstract class PracticeActivity : Activity() {
     /**
      * Hold [button] to record, release to stop. [look] shows the state (true while recording), and [done] gets
      * the samples on the main thread. One recording at a time. Without the microphone permission, it is asked
-     * for; refused, the screen says so and the rest keeps working.
+     * for; refused, the screen says so and the rest keeps working. While held, the page under the button does
+     * not scroll: a thumb that drifts while he speaks must not cut his sentence.
      */
     @SuppressLint("ClickableViewAccessibility")
     protected fun holdToRecord(button: View, look: (Boolean) -> Unit, done: (ShortArray) -> Unit) {
         button.setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> if (holder == null) {
-                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        startRecording(v, look, done)
-                    } else {
-                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+                MotionEvent.ACTION_DOWN -> {
+                    // Keeps the whole gesture on the button: the ScrollView above may not take it over.
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    if (holder == null) {
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            startRecording(v, look, done)
+                        } else {
+                            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+                        }
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
                     if (holder === v) stopRecording()
                     if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
                 }

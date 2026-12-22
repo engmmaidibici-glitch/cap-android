@@ -3,19 +3,14 @@ package ci.aidibi.cap
 /** Lesson text helpers. Pure, tested on the JVM. */
 object LessonText {
     /**
-     * What the template's speaker says (R30): never «…» nor "+ infinitif". A template with "+" is a rule,
-     * so its first example is said instead. Otherwise the template without its blanks; an hour mark that
-     * belongs to a blank («… h») and the separators « / » and « · » are not read either.
+     * What the template's speaker says (R30b): only whole French, never «…» nor "+ infinitif". A template whose
+     * only «…» is at the very end and that has no "+" is said without that «…» («J'ai besoin de …» → «J'ai besoin
+     * de»). In every other case (a «…» in the middle, more than one, none, or a "+") the first example is said.
      */
     fun templateSpeech(l: Lesson): String {
-        if ('+' in l.templateFr) return l.examples.firstOrNull()?.fr ?: ""
-        return l.templateFr
-            .replace(Regex("…\\s*h\\b"), "…")
-            .replace("…", " ")
-            .replace(Regex("\\s*[/·]\\s*"), ", ")
-            .replace(Regex("\\s+"), " ")
-            .replace(Regex(" ([,.])"), "$1")
-            .trim(' ', ',')
+        val t = l.templateFr.trim()
+        val blankAtEndOnly = '+' !in t && t.count { it == '…' } == 1 && t.endsWith('…')
+        return if (blankAtEndOnly) t.removeSuffix("…").trim() else l.examples.firstOrNull()?.fr ?: ""
     }
 
     /**

@@ -7,21 +7,37 @@ class LessonTextTest {
     private fun lesson(template: String, firstExample: String = "Tu dois m'envoyer le plan.") =
         Lesson(1, "", "", template, "", listOf(Phrase(firstExample, ""), Phrase("Autre.", "")), Trap("", "", ""), "", "", "")
 
-    @Test fun templateIsSpokenWithoutTheDots() {
-        assertEquals("J'ai besoin de", LessonText.templateSpeech(lesson("J'ai besoin de …")))
-        assertEquals("Est-ce que ?", LessonText.templateSpeech(lesson("Est-ce que … ?")))
-        assertEquals("Je ne peux pas, mais je vous propose de", LessonText.templateSpeech(lesson("Je ne peux pas …, mais je vous propose de …")))
+    // R30b: the template is said only when its one «…» ends it and it has no "+"; otherwise the first example.
+
+    @Test fun lesson1TemplateIsSaidWithoutItsFinalBlank() {
+        assertEquals("J'ai besoin de", LessonText.templateSpeech(lesson("J'ai besoin de …", "J'ai besoin du fichier des levés.")))
+    }
+
+    @Test fun lesson10BlanksInTheMiddlePlayTheFirstExample() {
+        val first = "La réunion de chantier est jeudi à 9 h."
+        assertEquals(first, LessonText.templateSpeech(lesson("On se voit … à … h.", first)))
+    }
+
+    @Test fun lesson16SeveralBlanksPlayTheFirstExample() {
+        val first = "Il y a un écart de 300 m³ entre l'attachement et le levé."
+        assertEquals(first, LessonText.templateSpeech(lesson("Il y a un écart de … entre … et …", first)))
+    }
+
+    @Test fun lesson18SeveralBlanksPlayTheFirstExample() {
+        val first = "S'il pleut demain, on arrête le compactage."
+        assertEquals(first, LessonText.templateSpeech(lesson("Si …, on va …", first)))
     }
 
     @Test fun aTemplateWithPlusPlaysTheFirstExample() {
-        assertEquals("Tu dois m'envoyer le plan.", LessonText.templateSpeech(lesson("Tu dois me + infinitif")))
-        assertEquals("Tu dois m'envoyer le plan.", LessonText.templateSpeech(lesson("reporter à … · sans + infinitif")))
+        val first = "Tu dois m'envoyer le profil en long avant vendredi."
+        assertEquals(first, LessonText.templateSpeech(lesson("Tu dois me + infinitif", first)))
+        // Lesson 12: a "+" even with its only «…» at the end.
+        assertEquals(first, LessonText.templateSpeech(lesson("D'abord tu vas + infinitif, ensuite …", first)))
     }
 
-    @Test fun slashesAndHoursOfABlankAreNotRead() {
-        assertEquals("J'ai, Je suis", LessonText.templateSpeech(lesson("J'ai … / Je suis …")))
-        assertEquals("On se voit à.", LessonText.templateSpeech(lesson("On se voit … à … h.")))
-        assertEquals("Vers, nous avons constaté que", LessonText.templateSpeech(lesson("Vers … h, nous avons constaté que …")))
+    @Test fun aBlankBeforeTheQuestionMarkPlaysTheFirstExample() {
+        val first = "Est-ce que le camion est arrivé ?"
+        assertEquals(first, LessonText.templateSpeech(lesson("Est-ce que … ?", first)))
     }
 
     @Test fun latinRunsInArabicText() {
