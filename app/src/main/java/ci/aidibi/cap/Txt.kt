@@ -20,6 +20,16 @@ object Txt {
     const val STEP_REVIEW = "مراجعة"
     const val GOAL_DONE = "أنجزتَ هدف اليوم"
 
+    // Gemini errors
+    const val GEMINI_BAD_KEY = "مفتاح Gemini غير صالح. غيّره من الإعدادات."
+    const val GEMINI_NO_PERMISSION = "مفتاح Gemini مرفوض أو لا يملك الصلاحية. تحقّق منه في الإعدادات."
+    const val GEMINI_QUOTA = "انتهت حصّة Gemini أو رصيدها. أعد المحاولة لاحقاً."
+    const val GEMINI_BUSY = "خدمة Gemini مشغولة الآن. أعد المحاولة لاحقاً."
+    /** Followed by the HTTP status code. */
+    const val GEMINI_ERROR = "تعذّر الطلب من Gemini، رمز الخطأ"
+    const val GEMINI_NO_MODEL = "لم يُعثر على نموذج Gemini مناسب لهذا المفتاح."
+    const val GEMINI_NO_AUDIO = "لم يُرسل Gemini أي صوت. أعد المحاولة."
+
     /** What is left of today's goal, with the Arabic number agreement. */
     fun minutesLeft(n: Int): String = when {
         n <= 0 -> GOAL_DONE
