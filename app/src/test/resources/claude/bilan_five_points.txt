@@ -1,0 +1,16 @@
+Voici le bilan de la séance, du plus utile au moins utile.
+{
+  "points": [
+    {"said": "je besoin le profil en long avant vendredi", "better": "J'ai besoin du profil en long avant vendredi.", "why": "الجملة الفرنسية تحتاج فعلاً: avoir besoin de، و de + le تصبح du."},
+    {"said": "tu dois transmettre moi le fichier", "better": "Tu dois me transmettre le fichier.", "why": "ضمير المفعول me يأتي قبل الفعل لا بعده."},
+    {"said": "hier nous finir le remblai", "better": "Hier, nous avons fini le remblai.", "why": "ما حدث وانتهى يُقال بالماضي المركّب: avoir ثم اسم المفعول."},
+    {"said": "la réunion reporté demain", "better": "La réunion est reportée à demain.", "why": "نقول reporter à قبل الموعد الجديد، مع الفعل est."},
+    {"said": "les quantités pas même le terrain", "better": "Les quantités ne correspondent pas au terrain.", "why": "للمطابقة نستعمل correspondre à."}
+  ],
+  "chunks": [
+    {"fr": "J'ai besoin du profil en long avant vendredi.", "ar": "أحتاج إلى المقطع الطولي قبل الجمعة."},
+    {"fr": "On le vérifie ensemble samedi matin.", "ar": "نتحقّق منه معاً صباح السبت."},
+    {"fr": "Les quantités ne correspondent pas au terrain.", "ar": "الكميات لا تطابق الواقع على الأرض."}
+  ],
+  "unsure": ["les levés ?"]
+}

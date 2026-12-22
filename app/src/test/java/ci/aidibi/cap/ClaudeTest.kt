@@ -1,0 +1,215 @@
+package ci.aidibi.cap
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class ClaudeTest {
+    private fun res(name: String): String = javaClass.getResource("/claude/$name")!!.readText()
+
+    private val scenario = Scenario(
+        "projeteur", "طلب من المكتب الفني", "le projeteur du bureau d'études", "المصمّم في المكتب الفني",
+        "Bonjour, vous m'avez appelé ?", "اطلب منه المقطع الطولي قبل الجمعة.", 3
+    )
+    private val lesson = Lesson(
+        1, "كل جملة فرنسية تحتاج فعلاً", "شرح", "J'ai besoin de …", "أحتاج إلى …",
+        listOf(Phrase("J'ai besoin du levé.", "أحتاج إلى الرفع.")), Trap("je besoin", "j'ai besoin", "ملاحظة"),
+        "قل إنك تحتاج إلى المخطط.", "J'ai besoin du plan.", "avoir besoin de + nom ou infinitif"
+    )
+    private val history = listOf(Turn(false, "Bonjour, vous m'avez appelé ?"), Turn(true, "oui je besoin le profil en long"))
+
+    // The seven tests of the plan (the seventh, teacherRoundTrip, is in TeacherTest).
+
+    @Test fun bilanKeepsThreeAndSeparatesUnsure() { val b = ClaudeParse.bilan(res("bilan_five_points.txt")); assertEquals(3, b.points.size); assertEquals(listOf("les levés ?"), b.unsure) }
+    @Test fun replyInsideProseStillParses() { assertEquals("D'accord.", ClaudeParse.reply("Voici: {\"fr\":\"D'accord.\",\"ar\":\"حسناً.\"} merci").fr) }
+    @Test fun brokenJsonGivesArabicMessage() { assertThrows(ApiError::class.java) { ClaudeParse.phrases("no json") } }
+    @Test fun expiredKey() { assertTrue(ClaudeParse.error(401, "{}").userMessageAr.contains("مفتاح Claude")) }
+    @Test fun noCredit() { assertTrue(ClaudeParse.error(429, "{}").userMessageAr.contains("الرصيد")) }
+    @Test fun everyPromptCarriesTheTeacherFile() { assertTrue(Prompts.system(TeacherJson.DEFAULT, "talk").contains(TeacherJson.DEFAULT.rulesAr)) }
+
+    // Parsing
+
+    @Test fun bilanKeepsTheFirstThreeInOrder() {
+        val b = ClaudeParse.bilan(res("bilan_five_points.txt"))
+        assertEquals(
+            listOf("je besoin le profil en long avant vendredi", "tu dois transmettre moi le fichier", "hier nous finir le remblai"),
+            b.points.map { it.saidFr }
+        )
+        assertEquals("J'ai besoin du profil en long avant vendredi.", b.points[0].betterFr)
+        assertEquals("ضمير المفعول me يأتي قبل الفعل لا بعده.", b.points[1].whyAr)
+        assertEquals(3, b.chunks.size)
+        assertEquals(Phrase("On le vérifie ensemble samedi matin.", "نتحقّق منه معاً صباح السبت."), b.chunks[1])
+    }
+
+    @Test fun pointsMissingAFieldOrUnchangedAreDropped() {
+        val raw = """{"points": [
+            {"said": "je besoin", "better": "J'ai besoin.", "why": " "},
+            {"said": "nous finir", "better": "Nous avons fini.", "why": "الماضي المركّب."},
+            {"said": "Je suis arrivé.", "better": "Je suis arrivé.", "why": "لا شيء."},
+            {"said": "je suis arrivé", "better": "Je suis arrivé.", "why": "لا شيء."},
+            {"better": "Tu dois me l'envoyer.", "why": "الضمير قبل الفعل."},
+            {"said": "la réunion reporté demain", "better": "La réunion est reportée à demain.", "why": "reporter à."},
+            {"said": "il faut transmettre moi", "better": "Il faut me transmettre.", "why": "الضمير قبل الفعل."},
+            {"said": "je besoin du plan", "better": "J'ai besoin du plan.", "why": "الجملة تحتاج فعلاً."}
+          ],
+          "chunks": [{"fr": "On le vérifie ensemble."}, {"fr": "C'est urgent.", "ar": "إنه عاجل."}, "x"],
+          "unsure": ["", "  ", "le PK ?", 3]}"""
+        val b = ClaudeParse.bilan(raw)
+        assertEquals(listOf("nous finir", "la réunion reporté demain", "il faut transmettre moi"), b.points.map { it.saidFr })
+        assertEquals(listOf(Phrase("C'est urgent.", "إنه عاجل.")), b.chunks)
+        assertEquals(listOf("le PK ?"), b.unsure)
+    }
+
+    @Test fun emptyBilanIsNoCorrection() {
+        assertEquals(Bilan(emptyList(), emptyList(), emptyList()), ClaudeParse.bilan("{}"))
+        assertEquals(Bilan(emptyList(), emptyList(), emptyList()), ClaudeParse.bilan("""{"points": "none", "chunks": null}"""))
+    }
+
+    @Test fun phrasesKeepAtMostFive() {
+        val six = (1..6).joinToString(",", "{\"phrases\": [", "]}") { """{"fr": "Phrase $it.", "ar": "جملة $it."}""" }
+        assertEquals((1..5).map { "Phrase $it." }, ClaudeParse.phrases(six).map { it.fr })
+        val three = (1..3).joinToString(",", "Voici :\n{\"phrases\": [", "]}") { """{"fr": "Phrase $it.", "ar": "جملة $it."}""" }
+        assertEquals(listOf(Phrase("Phrase 1.", "جملة 1."), Phrase("Phrase 2.", "جملة 2."), Phrase("Phrase 3.", "جملة 3.")), ClaudeParse.phrases(three))
+    }
+
+    @Test fun replyWithoutArabicKeepsTheFrench() {
+        assertEquals(Reply("Oui, c'est ça.", ""), ClaudeParse.reply("{\"fr\": \" Oui, c'est ça. \"}"))
+    }
+
+    @Test fun raconteKeepsBetterAndThreePoints() {
+        val raw = """{"better": " Ce matin, nous avons fait le décapage. ", "points": [
+            {"said": "nous faire le décapage", "better": "Nous avons fait le décapage.", "why": "الماضي المركّب."},
+            {"said": "je besoin le camion", "better": "J'ai besoin du camion.", "why": "الجملة تحتاج فعلاً."},
+            {"said": "le chauffeur parti", "better": "Le chauffeur est parti.", "why": "partir يأخذ être."},
+            {"said": "dire moi", "better": "Dis-moi.", "why": "الأمر."}]}"""
+        val r = ClaudeParse.raconte(raw)
+        assertEquals("Ce matin, nous avons fait le décapage.", r.betterFr)
+        assertEquals(listOf("nous faire le décapage", "je besoin le camion", "le chauffeur parti"), r.points.map { it.saidFr })
+    }
+
+    @Test fun unusableAnswersSayItInArabic() {
+        val calls = listOf<() -> Any>(
+            { ClaudeParse.phrases("no json") },
+            { ClaudeParse.phrases("{\"phrases\": []}") },
+            { ClaudeParse.phrases("{\"phrases\": [{\"fr\": \"Oui.\"}]}") },
+            { ClaudeParse.reply("{\"ar\": \"حسناً.\"}") },
+            { ClaudeParse.reply("{\"fr\": \"Je vous écoute\"") },
+            { ClaudeParse.raconte("{\"points\": []}") },
+            { ClaudeParse.bilan("Désolé, je ne peux pas.") },
+        )
+        for (call in calls) {
+            val e = assertThrows(ApiError::class.java) { call() }
+            assertEquals(Txt.CLAUDE_BAD_ANSWER, e.userMessageAr)
+        }
+    }
+
+    /** Focus 5: whatever comes back, a parser returns or throws ApiError, never anything else. */
+    @Test fun parsersNeverCrash() {
+        val bodies = listOf(
+            "", "no json", "{", "}{", "{\"fr\":", "[1, 2]", "[{\"fr\": \"a\", \"ar\": \"b\"}]", "{\"points\": \"x\"}",
+            "<html>{oops}</html>", "{\"fr\": null}", "{\"fr\": 42}", "{\"phrases\": [null, 1, \"x\", {}]}",
+            "{\"points\": [null, 1, {\"said\": 2, \"better\": [], \"why\": {}}], \"unsure\": {}}", "{\"better\": {\"a\": 1}}",
+        )
+        val parsers = listOf<(String) -> Any>(ClaudeParse::phrases, ClaudeParse::reply, ClaudeParse::bilan, ClaudeParse::raconte)
+        for (body in bodies) for (parse in parsers) {
+            try {
+                parse(body)
+            } catch (e: ApiError) {
+                assertTrue(body, e.userMessageAr.isNotBlank())
+            }
+        }
+    }
+
+    @Test fun answerTextJoinsTextBlocks() {
+        assertEquals(Reply("D'accord, je vous écoute.", "حسناً، أنا أسمعك."), ClaudeParse.reply(ClaudeParse.text(res("answer_ok.json"))))
+    }
+
+    @Test fun answerWithoutContentIsAnError() {
+        for (body in listOf("<html>", "{}", "{\"content\": 3}")) {
+            val e = assertThrows(ApiError::class.java) { ClaudeParse.text(body) }
+            assertEquals(Txt.CLAUDE_BAD_ANSWER, e.userMessageAr)
+        }
+        assertEquals("", ClaudeParse.text("{\"content\": [{\"type\": \"thinking\", \"thinking\": \"…\"}]}"))
+    }
+
+    // Errors (Focus 2: the message names the key)
+
+    @Test fun otherErrorsSpeakArabic() {
+        assertTrue(ClaudeParse.error(403, "").userMessageAr.contains("مفتاح Claude"))
+        assertEquals(Txt.CLAUDE_BAD_KEY, ClaudeParse.error(401, "{}").userMessageAr)
+        assertTrue(ClaudeParse.error(429, "").userMessageAr.contains("حاول بعد قليل"))
+        assertTrue(ClaudeParse.error(429, "").userMessageAr.contains("مفتاح Claude"))
+        assertEquals(Txt.CLAUDE_NO_CREDIT, ClaudeParse.error(400, res("no_credit.json")).userMessageAr)
+        assertTrue(Txt.CLAUDE_NO_CREDIT.startsWith("نفد رصيد Claude"))
+        assertEquals(Txt.CLAUDE_BUSY, ClaudeParse.error(529, "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}").userMessageAr)
+        assertEquals(Txt.CLAUDE_BUSY, ClaudeParse.error(503, "<html>").userMessageAr)
+        assertEquals(Txt.CLAUDE_BUSY, ClaudeParse.error(500, "").userMessageAr)
+        assertEquals("${Txt.CLAUDE_ERROR} 404", ClaudeParse.error(404, "{}").userMessageAr)
+        assertEquals("${Txt.CLAUDE_ERROR} 400", ClaudeParse.error(400, "{\"error\":{\"message\":\"max_tokens: too large\"}}").userMessageAr)
+    }
+
+    @Test fun missingOrBrokenKeyNamesClaude() {
+        for (key in listOf("", "   ", "sk-ant-مفتاح", "sk-ant-abc\ndef")) {
+            val e = assertThrows(ApiError::class.java) { ClaudeReq.headers(key) }
+            assertTrue(key, e.userMessageAr.contains("مفتاح Claude"))
+        }
+        assertEquals(Txt.CLAUDE_NO_KEY, assertThrows(ApiError::class.java) { ClaudeReq.headers(" ") }.userMessageAr)
+        assertEquals(
+            mapOf("x-api-key" to "sk-ant-abc", "anthropic-version" to "2023-06-01", "content-type" to "application/json"),
+            ClaudeReq.headers(" sk-ant-abc\n")
+        )
+    }
+
+    @Test fun requestBodyAsTheApiWants() {
+        val o = JSONObject(ClaudeReq.body("SYS", "Bonjour"))
+        assertEquals("claude-sonnet-5-5", o.getString("model"))
+        assertEquals(1200, o.getInt("max_tokens"))
+        assertEquals("SYS", o.getString("system"))
+        assertEquals(1, o.getJSONArray("messages").length())
+        val m = o.getJSONArray("messages").getJSONObject(0)
+        assertEquals("user", m.getString("role"))
+        assertEquals("Bonjour", m.getString("content"))
+    }
+
+    // Prompts
+
+    @Test fun systemPromptHoldsTheWholeTeacherFileAndTheTask() {
+        val t = TeacherJson.DEFAULT.copy(note = Note(LocalDate.of(2026, 12, 27), "ركّز هذا الأسبوع على الماضي."))
+        val shapes = mapOf("monjour" to "\"phrases\"", "talk" to "\"fr\"", "sos" to "\"fr\"", "bilan" to "\"unsure\"", "raconte" to "\"better\"")
+        for ((task, shape) in shapes) {
+            val s = Prompts.system(t, task)
+            assertTrue(task, s.contains(TeacherJson.write(t)))
+            assertTrue(task, s.contains(t.rulesAr))
+            assertTrue(task, s.contains(shape))
+        }
+        assertEquals(5, shapes.keys.map { Prompts.system(t, it) }.toSet().size)
+    }
+
+    @Test fun talkPromptGivesRoleLessonAndTranscript() {
+        val p = Prompts.talk(scenario, lesson, history)
+        for (part in listOf(scenario.roleFr, scenario.goalAr, scenario.openingFr, lesson.ruleFr, lesson.templateFr)) assertTrue(part, p.contains(part))
+        assertTrue(p.contains("Lui: Bonjour, vous m'avez appelé ?\nMoi: oui je besoin le profil en long"))
+        assertTrue(p.contains("Pressure: 3"))
+        val plain = Prompts.talk(scenario.copy(pressure = 7), null, emptyList())
+        assertTrue(plain.contains(scenario.openingFr))
+        assertTrue(plain.contains("Pressure: 3"))
+    }
+
+    @Test fun otherPromptsCarryWhatHeSaid() {
+        assertTrue(Prompts.monJour("عندي اجتماع مع الرقابة الساعة تسعة").contains("عندي اجتماع مع الرقابة الساعة تسعة"))
+        val sos = Prompts.sos("بدي قلّه إنه الملف جاهز", scenario)
+        assertTrue(sos.contains("بدي قلّه إنه الملف جاهز"))
+        assertTrue(sos.contains(scenario.roleFr))
+        val bilan = Prompts.bilan(history, lesson)
+        assertTrue(bilan.contains("Moi: oui je besoin le profil en long"))
+        assertTrue(bilan.contains(lesson.ruleFr))
+        assertTrue(Prompts.raconte("aujourd'hui nous faire le décapage").contains("aujourd'hui nous faire le décapage"))
+    }
+
+    @Test fun aTurnStaysOnOneLine() {
+        assertTrue(Prompts.bilan(listOf(Turn(true, "oui\nje besoin\r\n le plan")), null).contains("Moi: oui je besoin le plan\n"))
+    }
+}

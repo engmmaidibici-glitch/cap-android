@@ -1,0 +1,1 @@
+{"id":"msg_01TestAnswerOk","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"text","text":"{\"fr\": \"D'accord, je vous écoute.\","},{"type":"text","text":" \"ar\": \"حسناً، أنا أسمعك.\"}"}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":1520,"output_tokens":31}}
