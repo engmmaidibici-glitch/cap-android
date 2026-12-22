@@ -18,15 +18,17 @@ class Player(ctx: Context) {
     private var track: AudioTrack? = null
     private var pending: Runnable? = null
 
-    fun play(pcm: ShortArray, rate: Int, speed: Float = 1f, done: () -> Unit = {}) {
+    /** True when the sound has started; false when it could not (then `done` follows at once). */
+    fun play(pcm: ShortArray, rate: Int, speed: Float = 1f, done: () -> Unit = {}): Boolean {
         stop()
         val started = if (pcm.isEmpty()) null else start(pcm, rate, speed)
         if (started == null) {
             post(0) { pending = null; done() }
-            return
+            return false
         }
         track = started
         watch(started, pcm.size, (pcm.size * 1000L / (rate * speed)).toLong(), done)
+        return true
     }
 
     fun stop() {

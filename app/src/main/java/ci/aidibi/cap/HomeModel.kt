@@ -16,7 +16,8 @@ object HomeModel {
         val target = DayPlan.TARGET_MIN
         val left = Txt.minutesLeft(maxOf(0, target - practiceMin))
         val next = plan.next
-        val makeupPending = plan.makeupRequired && plan.steps.any { it.kind == StepKind.MAKEUP && it.state != StepState.DONE }
+        // A makeup he moved past (R51) no longer leads the line: the next step does.
+        val makeupPending = plan.makeupRequired && plan.steps.any { it.kind == StepKind.MAKEUP && it.state == StepState.NOW }
         val line = when {
             makeupPending -> left + ". " + Txt.MAKEUP_FIRST
             next != null -> left + ". " + Txt.NEXT_NOW + stepLabel(next, null) + "."
@@ -51,9 +52,9 @@ object HomeModel {
 
     /**
      * When the step is: «7:05 · تمّ» once done, «الظهر 13:00 · 7 دقائق · الآن» for the step to do now,
-     * «المساء 20:30 · 10 دقائق» for a later one. Done times are the step's reminder time: the day's log keeps no
-     * time per step. The mission is used at work, so it has no time and no minutes. [withTime] false leaves the
-     * time out of a step that is not done (see [whens]).
+     * «المساء 20:30 · 10 دقائق» for a later one, «… · فاتت» for one he moved past (R51). Done times are the step's
+     * reminder time: the day's log keeps no time per step. The mission is used at work, so it has no time and no
+     * minutes. [withTime] false leaves the time out of a step that is not done (see [whens]).
      */
     fun stepWhen(s: Step, withTime: Boolean = true): String {
         if (s.kind == StepKind.MISSION) return if (s.state == StepState.DONE) Txt.SLOT_WORK + SEP + Txt.STEP_DONE else Txt.SLOT_WORK
@@ -61,6 +62,7 @@ object HomeModel {
         val parts = mutableListOf(if (withTime) slot(s.kind) + " " + clock(s.at) else slot(s.kind))
         if (s.kind.minutes > 0) parts += Txt.minutes(s.kind.minutes)
         if (s.state == StepState.NOW) parts += Txt.STEP_NOW
+        if (s.state == StepState.PASSED) parts += Txt.STEP_PASSED
         return parts.joinToString(SEP)
     }
 
@@ -82,10 +84,14 @@ object HomeModel {
     fun lessonNo(plan: Plan, lessonCount: Int, takenToday: Int = 0): Int =
         (if (takenToday > 0) takenToday else plan.lessonId).coerceIn(1, maxOf(1, lessonCount))
 
-    /**
-     * The day's input for [DayPlan.build] from the stored days ([logs] may hold any dates). The last lesson is the
-     * highest lesson done on a day before [today]; step names that are no longer steps are ignored.
-     */
+    /** The lesson taken on [today] once its step is done, else 0. */
+    fun takenToday(logs: List<DayLog>, today: LocalDate): Int =
+        logs.firstOrNull { it.date == today && StepKind.LESSON.name in it.doneSteps }?.lessonId ?: 0
+
+    /** Today's lesson, as the home shows it, from the stored days ([logs]: every day since first use). */
+    fun lessonOfDay(plan: Plan, logs: List<DayLog>, today: LocalDate, lessonCount: Int): Int =
+        lessonNo(plan, lessonCount, takenToday(logs, today))
+
     /**
      * The days left on the Claude key (below 0: expired that long ago) once the home screen should warn, from
      * 7 days before; null when there is nothing to say.
@@ -93,12 +99,17 @@ object HomeModel {
     fun keyWarningDays(expiry: LocalDate?, today: LocalDate): Int? =
         expiry?.let { ChronoUnit.DAYS.between(today, it).toInt() }?.takeIf { it <= 7 }
 
-    fun dayInput(today: LocalDate, firstDay: LocalDate, logs: List<DayLog>, times: ReminderTimes): DayInput {
+    /**
+     * The day's input for [DayPlan.build] from the stored days ([logs] may hold any dates). The last lesson is the
+     * highest lesson done on a day before [today]; step names that are no longer steps are ignored. [passed]: the
+     * steps he moved past today (R51).
+     */
+    fun dayInput(today: LocalDate, firstDay: LocalDate, logs: List<DayLog>, times: ReminderTimes, passed: Set<StepKind> = emptySet()): DayInput {
         val names = StepKind.values().associateBy { it.name }
         val done = logs.firstOrNull { it.date == today }?.doneSteps.orEmpty().mapNotNull { names[it] }.toSet()
         val lastLesson = logs.filter { it.date < today && StepKind.LESSON.name in it.doneSteps }.maxOfOrNull { it.lessonId } ?: 0
         val yesterdayTalk = logs.firstOrNull { it.date == today.minusDays(1) }?.talkDone == true
-        return DayInput(today, done, lastLesson, yesterdayTalk, firstDay == today, times)
+        return DayInput(today, done, lastLesson, yesterdayTalk, firstDay == today, times, passed)
     }
 
     /** Days in a row with a conversation, from all the stored days ([logs]: every day since first use). */

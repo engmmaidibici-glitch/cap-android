@@ -20,8 +20,8 @@ import org.junit.Test
 class DayPlanTest {
     private val D = LocalDate.of(2026, 12, 21)
 
-    private fun i(done: Set<StepKind> = emptySet(), last: Int = 3, yesterday: Boolean = true, first: Boolean = false) =
-        DayInput(D, done, last, yesterday, first, ReminderTimes())
+    private fun i(done: Set<StepKind> = emptySet(), last: Int = 3, yesterday: Boolean = true, first: Boolean = false, passed: Set<StepKind> = emptySet()) =
+        DayInput(D, done, last, yesterday, first, ReminderTimes(), passed)
 
     private val usual = listOf(LESSON, MON_JOUR, MISSION, LISTEN, TALK, RACONTE, REVIEW)
 
@@ -105,6 +105,48 @@ class DayPlanTest {
     }
 
     @Test fun makeupDayIsFortyMinutes() { assertEquals(40, DayPlan.build(i(yesterday = false)).steps.sumOf { it.kind.minutes }) }
+
+    // passed steps (R51)
+
+    @Test fun passedTalkMovesOnButIsNotDone() {
+        val p = DayPlan.build(i(done = setOf(LESSON, MON_JOUR, LISTEN), passed = setOf(TALK)))
+        assertEquals(RACONTE, p.next!!.kind)
+        val talk = p.steps.first { it.kind == TALK }
+        assertEquals(StepState.PASSED, talk.state)
+        assertFalse(talk.state == StepState.DONE)
+    }
+
+    @Test fun passedMonJourGoesToListen() {
+        val p = DayPlan.build(i(done = setOf(LESSON), passed = setOf(MON_JOUR)))
+        assertEquals(LISTEN, p.next!!.kind)
+        assertEquals(StepState.PASSED, p.steps.first { it.kind == MON_JOUR }.state)
+    }
+
+    @Test fun aPassedStepDoneLaterIsDone() {
+        val p = DayPlan.build(i(done = setOf(LESSON, MON_JOUR), passed = setOf(MON_JOUR)))
+        assertEquals(StepState.DONE, p.steps.first { it.kind == MON_JOUR }.state)
+        assertEquals(LISTEN, p.next!!.kind)
+    }
+
+    @Test fun passedMakeupHoldsTheLesson() {
+        val p = DayPlan.build(i(yesterday = false, last = 3, passed = setOf(MAKEUP)))
+        assertEquals(LESSON, p.next!!.kind)
+        assertEquals(3, p.lessonId) // no new lesson before the makeup is done
+        assertEquals(StepState.PASSED, p.steps.first().state)
+    }
+
+    @Test fun nothingPassedByDefault() {
+        assertEquals(emptySet<StepKind>(), DayInput(D, emptySet(), 3, true, false, ReminderTimes()).passed)
+    }
+
+    // a screen left open across midnight (R53)
+
+    @Test fun aScreenResumedOnALaterDateAfterTenMinutesIsStale() {
+        val ten = 10 * 60 * 1000L
+        assertTrue(DayPlan.isStale(D, D.plusDays(1), ten))
+        assertFalse(DayPlan.isStale(D, D.plusDays(1), ten - 1)) // a short call over midnight
+        assertFalse(DayPlan.isStale(D, D, 5 * ten))              // same day, however long
+    }
 
     @Test fun lateSessionKeepsItsDay() { assertEquals(LocalDate.of(2026, 12, 20), DayPlan.sessionDay(LocalDateTime.of(2026, 12, 20, 23, 50))) }
 

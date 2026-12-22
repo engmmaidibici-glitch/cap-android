@@ -207,8 +207,8 @@ class RaconteActivity : PracticeActivity() {
             textAlignment = View.TEXT_ALIGNMENT_TEXT_START
         }, lp(MATCH, WRAP, t = dp(8)))
         val buttons = row()
-        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(examiner.openingFr) } }, lp(WRAP, WRAP))
-        buttons.addView(mini(slowText()).apply { setOnClickListener { speak(examiner.openingFr, 0.7f) } }, lp(WRAP, WRAP, l = dp(6)))
+        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(examiner.openingFr, from = it) } }, lp(WRAP, WRAP))
+        buttons.addView(mini(slowText()).apply { setOnClickListener { speak(examiner.openingFr, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(6)))
         c.addView(buttons, lp(MATCH, WRAP, t = dp(8)))
         col.addView(c, lp(MATCH, WRAP))
         val hint = card(pal, pal.accentSoft, 14, 12)
@@ -481,8 +481,8 @@ class RaconteActivity : PracticeActivity() {
             textAlignment = View.TEXT_ALIGNMENT_TEXT_START
         }, lp(MATCH, WRAP, t = dp(8)))
         val buttons = row()
-        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(better) } }, lp(WRAP, WRAP))
-        buttons.addView(mini(slowText()).apply { setOnClickListener { speak(better, 0.7f) } }, lp(WRAP, WRAP, l = dp(6)))
+        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(better, from = it) } }, lp(WRAP, WRAP))
+        buttons.addView(mini(slowText()).apply { setOnClickListener { speak(better, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(6)))
         c.addView(buttons, lp(MATCH, WRAP, t = dp(10)))
         c.addView(label(Txt.BETTER_TOMORROW, 12f, pal.quiet, 600, 2), lp(MATCH, WRAP, t = dp(8)))
         result.addView(c, lp(MATCH, WRAP, t = dp(if (result.childCount == 0) 0 else 12)))

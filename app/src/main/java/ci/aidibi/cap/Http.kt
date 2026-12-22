@@ -13,8 +13,11 @@ class Offline : Exception()
 /** A service refused or could not answer; the message is ready to show to the user. */
 class ApiError(val userMessageAr: String) : Exception(userMessageAr)
 
-/** Blocking UTF-8 JSON requests: never call from the main thread. */
-open class Http {
+/**
+ * Blocking UTF-8 JSON requests: never call from the main thread. [connectMs] and [readMs] bound the waits; a
+ * request that runs out of either is [Offline].
+ */
+open class Http(private val connectMs: Int = 15_000, private val readMs: Int = 90_000) {
     open fun get(url: String, headers: Map<String, String>): Resp = send("GET", url, headers, null)
 
     open fun post(url: String, headers: Map<String, String>, body: String): Resp = send("POST", url, headers, body)
@@ -26,8 +29,8 @@ open class Http {
         try {
             c = URL(url).openConnection() as HttpURLConnection
             c.requestMethod = method
-            c.connectTimeout = 15_000
-            c.readTimeout = 90_000
+            c.connectTimeout = connectMs
+            c.readTimeout = readMs
             for ((name, value) in headers) c.setRequestProperty(name, value)
             if (body != null) {
                 c.doOutput = true

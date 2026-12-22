@@ -85,7 +85,7 @@ class BilanActivity : PracticeActivity() {
                 setPadding(dp(9), dp(5), dp(9), dp(5))
                 contentDescription = ch.fr
                 isClickable = true
-                setOnClickListener { speak(ch.fr) }
+                setOnClickListener { speak(ch.fr, from = it) }
             })
         }
         c.addView(flow, lp(MATCH, WRAP, t = dp(8)))

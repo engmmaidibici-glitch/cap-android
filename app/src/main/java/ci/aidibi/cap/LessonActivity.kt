@@ -68,7 +68,7 @@ class LessonActivity : PracticeActivity() {
     }
 
     private fun speakerButton(desc: String, fill: Int, glyph: Int, say: () -> String): View =
-        iconButton(R.drawable.ic_speaker, fill, pal.accent, desc, glyph = glyph).apply { setOnClickListener { speak(say()) } }
+        iconButton(R.drawable.ic_speaker, fill, pal.accent, desc, glyph = glyph).apply { setOnClickListener { speak(say(), from = it) } }
 
     private fun templateCard(): View {
         val c = row().apply {

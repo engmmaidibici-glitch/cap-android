@@ -118,6 +118,21 @@ object Prefs {
         sp(ctx).edit().putString("repeat_date", date.toString()).putString("repeat_id", scenarioId).putLong("repeat_session", sessionId).apply()
     }
 
+    /**
+     * The network steps he moved past on [date] with «تابع بالخطوة التالية» (R51). Only one date is kept: an
+     * older date's steps are forgotten.
+     */
+    fun passed(ctx: Context, date: LocalDate): Set<StepKind> {
+        if (str(ctx, "passed_date") != date.toString()) return emptySet()
+        val names = str(ctx, "passed_steps").split(",").toSet()
+        return StepKind.values().filter { it.name in names }.toSet()
+    }
+
+    fun addPassed(ctx: Context, date: LocalDate, step: StepKind) {
+        val steps = passed(ctx, date) + step
+        sp(ctx).edit().putString("passed_date", date.toString()).putString("passed_steps", steps.joinToString(",") { it.name }).apply()
+    }
+
     /** The day the app was first opened, saved then; a missed day can only come after it. */
     fun firstDay(ctx: Context): LocalDate {
         val saved = try { LocalDate.parse(str(ctx, "first_day")) } catch (e: Exception) { null }

@@ -26,6 +26,22 @@ class LexiconModelTest {
     private fun set(cards: List<Card> = emptyList(), chunks: List<Chunk> = all, date: LocalDate = today) =
         LexiconModel.listenSet(cards, chunks, 3, date)
 
+    // Mon jour without Claude (R51)
+
+    @Test fun lessonPhrasesAreItsWholeSentencesInIdOrder() {
+        val more = (6..7).map { chunk("l3-$it", lesson = 3) }
+        val p = LexiconModel.lessonPhrases(all.reversed() + more, 3, emptyList())
+        assertEquals(listOf("l3-1", "l3-2", "l3-3", "l3-4", "l3-5").map { "phrase $it" }, p.map { it.fr }) // at most 5, no «…» or " + "
+        assertEquals(p, LexiconModel.lessonPhrases(all + more, 3, emptyList()))
+    }
+
+    @Test fun aShortLessonIsCompletedByItsExamples() {
+        val ex = listOf(Phrase("Exemple un.", "مثال"), Phrase("Exemple deux.", "مثال"))
+        val p = LexiconModel.lessonPhrases(blanks + chunk("l3-1", lesson = 3), 3, ex)
+        assertEquals(listOf("phrase l3-1", "Exemple un.", "Exemple deux."), p.map { it.fr })
+        assertTrue(LexiconModel.lessonPhrases(blanks, 4, emptyList()).isEmpty())
+    }
+
     // the listen set
 
     @Test fun listenSetHasTwelveWithTodaysLessonFirst() {

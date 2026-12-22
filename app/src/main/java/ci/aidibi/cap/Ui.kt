@@ -205,6 +205,45 @@ fun Context.iconButton(res: Int, fill: Int, ink: Int, desc: String, box: Int = 4
     layoutParams = ViewGroup.LayoutParams(dp(box), dp(box))
 }
 
+private const val LOADING_TAG = "loading"
+
+/**
+ * R52: a speaker shows «…» while its voice is fetched. On a button made of views (an icon button, «استمع»),
+ * the icon gives way to «…», or «…» follows the words when there is no icon; anything else is left as it is.
+ * [ink] colours «…» when the button has no words to take the colour from.
+ */
+fun Context.loading(v: View, on: Boolean, ink: Int) {
+    val g = v as? ViewGroup ?: return
+    val shown = g.findViewWithTag<View>(LOADING_TAG)
+    val kids = (0 until g.childCount).map { g.getChildAt(it) }
+    val icon = kids.firstOrNull { it is ImageView }
+    if (!on) {
+        if (shown != null) g.removeView(shown)
+        icon?.visibility = View.VISIBLE
+        return
+    }
+    if (shown != null) return
+    val words = kids.firstOrNull { it is TextView } as? TextView
+    val dots = TextView(this).apply {
+        text = Brand.LOADING
+        tag = LOADING_TAG
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextColor(words?.currentTextColor ?: ink)
+        typeface = Fonts.inter(context)
+        includeFontPadding = false
+    }
+    val params = LinearLayout.LayoutParams(WRAP, WRAP).apply {
+        marginEnd = (icon?.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd ?: 0
+        if (icon == null && words != null) marginStart = dp(4)
+    }
+    if (icon != null) {
+        icon.visibility = View.GONE
+        g.addView(dots, g.indexOfChild(icon), params)
+    } else {
+        g.addView(dots, params)
+    }
+}
+
 /** Arabic text whose French words ([LessonText.latinRuns]) are set in Inter, as in artboard 2's «de + le». */
 fun Context.mixed(text: String): CharSequence {
     val runs = LessonText.latinRuns(text)

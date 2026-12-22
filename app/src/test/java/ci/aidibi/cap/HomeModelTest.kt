@@ -73,6 +73,19 @@ class HomeModelTest {
         assertEquals("الصباح 7:05 · 5 دقائق", HomeModel.stepWhen(Step(MON_JOUR, LocalTime.of(7, 5), StepState.LATER)))
     }
 
+    @Test fun aPassedStepSaysSo() {
+        assertEquals("المساء 20:30 · 10 دقائق · فاتت", HomeModel.stepWhen(Step(TALK, LocalTime.of(20, 30), StepState.PASSED)))
+    }
+
+    @Test fun aPassedMakeupNoLongerLeadsTheLine() {
+        val p = DayPlan.build(DayInput(D, emptySet(), 3, false, false, ReminderTimes(), passed = setOf(MAKEUP)))
+        assertEquals("تبقّى 30 دقيقة. الجلسة التالية الآن: درس اليوم.", HomeModel.hero(p, 0, 0).line)
+    }
+
+    @Test fun passedStepsReachThePlan() {
+        assertEquals(setOf(TALK), HomeModel.dayInput(D, D.minusDays(3), emptyList(), ReminderTimes(), setOf(TALK)).passed)
+    }
+
     @Test fun missionIsDuringWork() {
         assertEquals("خلال العمل", HomeModel.stepWhen(Step(MISSION, LocalTime.of(7, 5), StepState.LATER)))
         assertEquals("خلال العمل · تمّ", HomeModel.stepWhen(Step(MISSION, LocalTime.of(7, 5), StepState.DONE)))

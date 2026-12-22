@@ -59,6 +59,8 @@ abstract class PracticeActivity : Activity() {
     private var tapMode = false // the recording now was started by a tap and ends with the next one
     private var recordFrom = 0L
     private var page: View? = null
+    private var fetchingFrom: View? = null // the speaker showing «…» while its voice is fetched (R52)
+    private var pausedAt = 0L // wall-clock time the screen was left; 0 while it is on screen
 
     /** When the screen was opened: its practice counts for that date, even after midnight. */
     protected lateinit var started: LocalDateTime
@@ -78,14 +80,17 @@ abstract class PracticeActivity : Activity() {
 
     /**
      * False while leaving would lose something (an answer still awaited, a long recording): the screen then says
-     * why and stays. «رجوع» in the header and the phone's Back both ask it.
+     * why and stays. «رجوع» in the header and the phone's Back both ask it, then [leave].
      */
     protected open fun canLeave(): Boolean = true
+
+    /** Leaves the screen; a screen may ask first (R54). */
+    protected open fun leave() = finish()
 
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (canLeave()) super.onBackPressed()
+        if (canLeave()) leave()
     }
 
     override fun onCreate(b: Bundle?) {
@@ -94,6 +99,7 @@ abstract class PracticeActivity : Activity() {
         pal = Pal(this)
         db = Db(this)
         started = b?.getString(STARTED)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() } ?: LocalDateTime.now()
+        pausedAt = b?.getLong(PAUSED_AT, 0L) ?: 0L
         gemini = Prefs.gemini(this)
         voice = Voice(this, gemini)
         paintBars(pal)
@@ -104,14 +110,26 @@ abstract class PracticeActivity : Activity() {
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putString(STARTED, started.toString())
+        out.putLong(PAUSED_AT, pausedAt)
+    }
+
+    /**
+     * R53: a screen left open and found again on a later date, after 10 minutes or more away, closes: what it
+     * counted was saved when it was left, and it must not count for the old day.
+     */
+    override fun onResume() {
+        super.onResume()
+        val away = if (pausedAt > 0L) System.currentTimeMillis() - pausedAt else 0L
+        pausedAt = 0L
+        if (DayPlan.isStale(day, LocalDate.now(), away)) finish()
     }
 
     override fun onPause() {
         super.onPause()
+        pausedAt = System.currentTimeMillis()
         // A long recording is kept when the screen is left (a call comes in); a held one is dropped.
         if (tapMode && holder != null) stopRecording() else cancelRecording()
-        voice.stop()
-        soundEnded()
+        quietVoice()
         addPractice()
         Widget.update(this) // the minutes just added show at once, also when he leaves for the home screen
         gemini?.let { Prefs.saveModels(this, it) }
@@ -159,10 +177,23 @@ abstract class PracticeActivity : Activity() {
 
     /** Marks [step] done for the day with the practice so far ([lessonId]: the lesson taken), then goes home. */
     protected fun complete(step: StepKind, lessonId: Int? = null) {
-        voice.stop()
-        soundEnded()
+        quietVoice()
         markDone(step, lessonId)
         finish()
+    }
+
+    /**
+     * «تابع بالخطوة التالية» (R51): [step], a network step, cannot run today (no network, a key or credit
+     * problem), so he moves past it for today. It stays not done (a passed conversation means a makeup
+     * tomorrow), and the home still offers it.
+     */
+    protected fun passButton(step: StepKind): TextView = outlined(Txt.PASS_STEP).apply {
+        setOnClickListener {
+            if (recording) return@setOnClickListener
+            Prefs.addPassed(this@PracticeActivity, day, step)
+            quietVoice()
+            finish()
+        }
     }
 
     /** Marks [step] done for the day with the practice so far; the screen stays open, so he may go on. */
@@ -174,6 +205,14 @@ abstract class PracticeActivity : Activity() {
         db.saveDay(d.copy(practiceSec = d.practiceSec + add, doneSteps = d.doneSteps + step.name, lessonId = lessonId ?: d.lessonId))
         Reminders.stepDone(this)
         if (LocalDate.now().dayOfWeek == DayOfWeek.SUNDAY) SyncJob.run(this, force = true) // current before the night's review
+    }
+
+    /** Today's lesson as the home shows it, for the screen's [day]. */
+    protected fun lessonOfDay(): Int {
+        val first = Prefs.firstDay(this)
+        val logs = db.days(minOf(first, day), day)
+        val plan = DayPlan.build(HomeModel.dayInput(day, first, logs, Prefs.times(this)))
+        return HomeModel.lessonOfDay(plan, logs, day, bundle.lessons.size)
     }
 
     /**
@@ -188,14 +227,22 @@ abstract class PracticeActivity : Activity() {
 
     // sound
 
-    /** Says [fr] aloud; the clock counts while it plays. Nothing while he records. */
-    protected fun speak(fr: String, speed: Float = 1f) {
+    /**
+     * Says [fr] aloud. Nothing while he records. The clock counts from when the sound really starts (R52), not
+     * from the tap; [from], the speaker tapped, shows «…» until then.
+     */
+    protected fun speak(fr: String, speed: Float = 1f, from: View? = null) {
         if (holder != null) return
-        if (!playing) {
-            playing = true
-            clock.startAudio(now())
-        }
-        voice.say(fr, speed) {
+        soundEnded() // the sound playing now, if any, stops here
+        fetching(from)
+        voice.say(fr, speed, started = {
+            fetching(null)
+            if (!playing) {
+                playing = true
+                clock.startAudio(now())
+            }
+        }) {
+            fetching(null)
             soundEnded()
             gemini?.let { Prefs.saveModels(this, it) }
         }
@@ -205,6 +252,19 @@ abstract class PracticeActivity : Activity() {
         if (!playing) return
         playing = false
         clock.stopAudio(now())
+    }
+
+    /** Stops the voice, its clock and its «…». */
+    private fun quietVoice() {
+        voice.stop()
+        soundEnded()
+        fetching(null)
+    }
+
+    private fun fetching(v: View?) {
+        fetchingFrom?.let { loading(it, false, pal.accent) }
+        fetchingFrom = v
+        v?.let { loading(it, true, pal.accent) }
     }
 
     /**
@@ -278,8 +338,7 @@ abstract class PracticeActivity : Activity() {
     }
 
     private fun startRecording(v: View, look: (Boolean) -> Unit, done: (ShortArray) -> Unit) {
-        voice.stop() // never record the app's own voice
-        soundEnded()
+        quietVoice() // never record the app's own voice
         holder = v
         holderLook = look
         onRecorded = done
@@ -453,7 +512,7 @@ abstract class PracticeActivity : Activity() {
     protected fun header(title: String, sub: String, progress: Float?, end: View? = null): Triple<View, View?, TextView> {
         val box = column().apply { setBackgroundColor(pal.card) }
         val r = row().apply { setPadding(dp(10), 0, dp(10), 0) }
-        r.addView(iconButton(R.drawable.ic_chevron, 0, pal.ink, Txt.BACK, glyph = 22).apply { setOnClickListener { if (canLeave()) finish() } }, lp(dp(44), dp(44)))
+        r.addView(iconButton(R.drawable.ic_chevron, 0, pal.ink, Txt.BACK, glyph = 22).apply { setOnClickListener { if (canLeave()) leave() } }, lp(dp(44), dp(44)))
         val t = column()
         t.addView(label(title, if (sub.isEmpty()) 17f else 16f, pal.ink, 700), lp(MATCH, WRAP))
         val subLine = label(sub, 12f, pal.quiet, 600).apply { visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE }
@@ -569,12 +628,13 @@ abstract class PracticeActivity : Activity() {
         t.addView(fr(p.betterFr, 15f, pal.green, 700).apply { setLineHeight(sp(21f)) }, lp(MATCH, WRAP, t = dp(4)))
         t.addView(label(mixed(p.whyAr), 13f, body, 400, 8).apply { setLineHeight(sp(21f)) }, lp(MATCH, WRAP, t = dp(4)))
         c.addView(t, lp(0, WRAP, 1f))
-        c.addView(iconButton(R.drawable.ic_speaker, pal.accentSoft, pal.accent, Txt.LISTEN_BETTER).apply { setOnClickListener { speak(p.betterFr) } }, lp(dp(44), dp(44), l = dp(10)))
+        c.addView(iconButton(R.drawable.ic_speaker, pal.accentSoft, pal.accent, Txt.LISTEN_BETTER).apply { setOnClickListener { speak(p.betterFr, from = it) } }, lp(dp(44), dp(44), l = dp(10)))
         return c
     }
 
     companion object {
         private const val STARTED = "started"
+        private const val PAUSED_AT = "pausedAt"
         private const val REQ_MIC = 7
     }
 }

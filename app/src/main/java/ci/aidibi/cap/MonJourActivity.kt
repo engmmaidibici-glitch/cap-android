@@ -16,7 +16,9 @@ import android.widget.TextView
  * «جُمل يومك» (Mon jour): first yesterday's better story from Raconte, played once and repeated (R32; skipped
  * when there is none); then he says or types in Arabic what his day holds, Claude gives 3 to 5 French phrases,
  * and he listens to each (normal or slow) and repeats it. New phrases become chunks with fresh cards. Without a
- * Claude key the screen still takes his text; without a Gemini key he types and the phone's voice speaks.
+ * Claude key the screen still takes his text; without a Gemini key he types and the phone's voice speaks. When
+ * Claude cannot answer (no key, no network, a refusal), «استعمل جمل درس اليوم» gives today's lesson sentences
+ * instead, under the same rule, and «تابع بالخطوة التالية» moves past the step for today (R51).
  */
 class MonJourActivity : PracticeActivity() {
     private val heardFr = LinkedHashSet<String>()    // phrases he listened to
@@ -24,6 +26,7 @@ class MonJourActivity : PracticeActivity() {
     private var yesterdayDone = false
     private var yesterdayBetter: String? = null
     private var phrases: List<Phrase> = emptyList()
+    private var fromLesson = false // the phrases are today's lesson sentences (R51)
     private var asking = 0 // the Claude request in flight, 0 when none
     private var asks = 0
 
@@ -34,6 +37,7 @@ class MonJourActivity : PracticeActivity() {
     private lateinit var daySlot: LinearLayout
     private lateinit var prepareNote: TextView
     private lateinit var prepareButton: TextView
+    private lateinit var fallback: LinearLayout
     private lateinit var list: LinearLayout
     private lateinit var counts: TextView
     private lateinit var status: TextView
@@ -46,6 +50,10 @@ class MonJourActivity : PracticeActivity() {
         yesterdayDone = b?.getBoolean(YESTERDAY_DONE) ?: false
         yesterdayBetter = db.raconteFor(day.minusDays(1))?.second?.trim()?.takeIf { it.isNotEmpty() }
         phrases = todaysPhrases()
+        if (phrases.isEmpty() && b?.getBoolean(FROM_LESSON) == true) {
+            phrases = lessonPhrases()
+            fromLesson = true
+        }
         build(b?.getString(TEXT) ?: "")
         // The better version is played once, when the screen first opens.
         val better = yesterdayBetter
@@ -58,6 +66,7 @@ class MonJourActivity : PracticeActivity() {
         out.putStringArrayList(REPEATED, ArrayList(repeatedFr))
         out.putBoolean(YESTERDAY_DONE, yesterdayDone)
         out.putString(TEXT, input.text.toString())
+        out.putBoolean(FROM_LESSON, fromLesson)
     }
 
     override fun notice(text: String, color: Int) {
@@ -116,8 +125,8 @@ class MonJourActivity : PracticeActivity() {
     /** «استمع», «ببطء 0.7×» and «ردّد» (hold), with [mark] after them once repeated. */
     private fun soundRow(fr: String, mark: View, repeated: (ShortArray) -> Unit): View {
         val r = row()
-        r.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { listened(fr); speak(fr) } }, lp(WRAP, WRAP))
-        r.addView(mini(slowText()).apply { setOnClickListener { listened(fr); speak(fr, 0.7f) } }, lp(WRAP, WRAP, l = dp(6)))
+        r.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { listened(fr); speak(fr, from = it) } }, lp(WRAP, WRAP))
+        r.addView(mini(slowText()).apply { setOnClickListener { listened(fr); speak(fr, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(6)))
         val rep = mini(Txt.REPEAT, R.drawable.ic_mic)
         holdToRecord(rep, { on ->
             rep.alpha = if (on) 0.6f else 1f
@@ -171,10 +180,38 @@ class MonJourActivity : PracticeActivity() {
         c.addView(daySlot, lp(MATCH, WRAP, t = dp(8)))
         prepareNote = label("", 13f, pal.red, 600, 4).apply { visibility = View.GONE }
         c.addView(prepareNote, lp(MATCH, WRAP, t = dp(8)))
-        if (Prefs.claudeKey(this).isBlank()) note(Txt.ADD_CLAUDE_KEY, pal.red)
         prepareButton = pill(Txt.PREPARE, pal.accent, pal.onAccent, 15f).apply { setOnClickListener { prepare() } }
         c.addView(prepareButton, lp(MATCH, dp(48), t = dp(10)))
+        // R51: what to do when Claude cannot answer today.
+        fallback = column().apply { visibility = View.GONE }
+        fallback.addView(outlined(Txt.USE_LESSON_PHRASES).apply { setOnClickListener { useLesson() } }, lp(MATCH, WRAP))
+        fallback.addView(passButton(StepKind.MON_JOUR), lp(MATCH, WRAP, t = dp(8)))
+        c.addView(fallback, lp(MATCH, WRAP, t = dp(10)))
+        if (Prefs.claudeKey(this).isBlank()) failed(Txt.ADD_CLAUDE_KEY)
         return c
+    }
+
+    /** Claude cannot prepare the phrases: why, then the lesson's sentences or the next step (R51). */
+    private fun failed(why: String) {
+        note(why, pal.red)
+        if (!fromLesson) fallback.visibility = View.VISIBLE
+    }
+
+    /** «استعمل جمل درس اليوم»: today's lesson sentences become the day's phrases, under the same rule. */
+    private fun useLesson() {
+        val p = lessonPhrases()
+        if (p.isEmpty()) return
+        phrases = p
+        fromLesson = true
+        note(null)
+        fallback.visibility = View.GONE
+        showPhrases()
+        scroll.post { if (alive) scroll.smoothScrollTo(0, list.top) }
+    }
+
+    private fun lessonPhrases(): List<Phrase> {
+        val n = lessonOfDay()
+        return LexiconModel.lessonPhrases(bundle.chunks, n, bundle.lessons.firstOrNull { it.id == n }?.examples.orEmpty())
     }
 
     /** His day in Arabic, by voice: what Gemini heard goes into the text, whatever its language. */
@@ -207,7 +244,7 @@ class MonJourActivity : PracticeActivity() {
         }
         val key = Prefs.claudeKey(this)
         if (key.isBlank()) {
-            note(Txt.ADD_CLAUDE_KEY, pal.red)
+            failed(Txt.ADD_CLAUDE_KEY)
             return
         }
         (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(input.windowToken, 0)
@@ -235,7 +272,7 @@ class MonJourActivity : PracticeActivity() {
                 prepareButton.text = Txt.PREPARE
                 ready(prepareButton, true)
                 val p = got
-                if (p == null) note(error ?: Txt.UNEXPECTED, pal.red) else received(p)
+                if (p == null) failed(error ?: Txt.UNEXPECTED) else received(p)
             }
         }
     }
@@ -253,6 +290,8 @@ class MonJourActivity : PracticeActivity() {
             db.saveCard(Srs.fresh(id, day))
         }
         phrases = p
+        fromLesson = false
+        fallback.visibility = View.GONE
         showPhrases()
         scroll.post { if (alive) scroll.smoothScrollTo(0, list.top) }
     }
@@ -264,7 +303,7 @@ class MonJourActivity : PracticeActivity() {
     private fun showPhrases() {
         list.removeAllViews()
         if (phrases.isEmpty()) return
-        list.addView(label(Txt.YOUR_PHRASES, 13f, pal.quiet, 700), lp(MATCH, WRAP))
+        list.addView(label(if (fromLesson) Txt.LESSON_PHRASES else Txt.YOUR_PHRASES, 13f, pal.quiet, 700), lp(MATCH, WRAP))
         for (ph in phrases) list.addView(phraseCard(ph), lp(MATCH, WRAP, t = dp(8)))
     }
 
@@ -326,5 +365,6 @@ class MonJourActivity : PracticeActivity() {
         private const val REPEATED = "repeated"
         private const val YESTERDAY_DONE = "yesterdayDone"
         private const val TEXT = "text"
+        private const val FROM_LESSON = "fromLesson"
     }
 }

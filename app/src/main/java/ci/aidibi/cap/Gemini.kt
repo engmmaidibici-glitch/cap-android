@@ -159,13 +159,16 @@ object GeminiParse {
 /**
  * The ears and the voice. Blocking calls: run them off the main thread. They throw [Offline] or
  * [ApiError]. A model left null is looked up on first use; the caller may save both afterwards.
+ * [quickHttp] serves a voice asked for while he waits (R52): on a weak network it gives up soon, and the
+ * phone's own voice speaks instead.
  */
 class Gemini(
     key: String,
     private val http: Http = Http(),
     @Volatile var flashModel: String? = null,
     @Volatile var ttsModel: String? = null,
-    private val voice: String = "Kore"
+    private val voice: String = "Kore",
+    private val quickHttp: Http = Http(QUICK_CONNECT_MS, QUICK_READ_MS),
 ) {
     private val key = key.trim()
 
@@ -177,17 +180,21 @@ class Gemini(
             .put(JSONObject().put("inline_data", audio))
         val config = JSONObject().put("responseMimeType", "application/json").put("temperature", 0)
         val body = request(parts, config)
-        val resp = withModel({ flashModel }, { flashModel = null }) { generate(it, body) }
+        val resp = withModel(http, { flashModel }, { flashModel = null }) { generate(http, it, body) }
         if (resp.code != 200) throw GeminiParse.error(resp.code, resp.body)
         return GeminiParse.heard(resp.body)
     }
 
-    /** French speech for [fr]: the samples and their rate. */
-    fun speak(fr: String): Pair<ShortArray, Int> {
-        val resp = withModel({ ttsModel }, { ttsModel = null }) { model ->
-            val first = generate(model, speechBody(fr))
+    /**
+     * French speech for [fr]: the samples and their rate. Short timeouts unless [patient] (a fetch in the
+     * background, which nobody waits for).
+     */
+    fun speak(fr: String, patient: Boolean = false): Pair<ShortArray, Int> {
+        val h = if (patient) http else quickHttp
+        val resp = withModel(h, { ttsModel }, { ttsModel = null }) { model ->
+            val first = generate(h, model, speechBody(fr))
             // Older TTS models refuse the new shape.
-            if (first.code == 400) generate(model, legacySpeechBody(fr)) else first
+            if (first.code == 400) generate(h, model, legacySpeechBody(fr)) else first
         }
         if (resp.code != 200) throw GeminiParse.error(resp.code, resp.body)
         return GeminiParse.speech(resp.body)
@@ -215,23 +222,23 @@ class Gemini(
         .put("generationConfig", config)
         .toString()
 
-    private fun generate(model: String, body: String): Resp =
-        http.post("${BASE}models/$model:generateContent", headers(), body)
+    private fun generate(h: Http, model: String, body: String): Resp =
+        h.post("${BASE}models/$model:generateContent", headers(), body)
 
-    /** Runs [call] with the model; a saved model that no longer exists (404) is looked up again. */
-    private fun withModel(model: () -> String?, forget: () -> Unit, call: (String) -> Resp): Resp {
+    /** Runs [call] with the model; a saved model that no longer exists (404) is looked up again, through [h]. */
+    private fun withModel(h: Http, model: () -> String?, forget: () -> Unit, call: (String) -> Resp): Resp {
         val saved = model()
         if (saved != null) {
             val resp = call(saved)
             if (resp.code != 404) return resp
             forget()
         }
-        discover()
+        discover(h)
         return call(model() ?: throw ApiError(Txt.GEMINI_NO_MODEL))
     }
 
-    private fun discover() {
-        val resp = http.get("${BASE}models?pageSize=1000", headers())
+    private fun discover(h: Http) {
+        val resp = h.get("${BASE}models?pageSize=1000", headers())
         if (resp.code != 200) throw GeminiParse.error(resp.code, resp.body)
         val (flash, tts) = GeminiParse.pickModels(resp.body)
         if (flashModel == null && flash.isNotEmpty()) flashModel = flash
@@ -245,6 +252,9 @@ class Gemini(
     }
 
     private companion object {
+        /** R52: a voice he waits for gets 5 s to connect and 8 s to answer. */
+        const val QUICK_CONNECT_MS = 5_000
+        const val QUICK_READ_MS = 8_000
         const val BASE = "https://generativelanguage.googleapis.com/v1beta/"
         const val LISTEN_PROMPT = "Transcribe exactly what was said, without correcting it. " +
             "Mark words whose pronunciation was unclear. " +

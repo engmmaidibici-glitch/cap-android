@@ -31,6 +31,9 @@ object Txt {
     const val SLOT_WORK = "خلال العمل"
     const val STEP_DONE = "تمّ"
     const val STEP_NOW = "الآن"
+    /** A network step he moved past today (R51). */
+    const val STEP_PASSED = "فاتت"
+    const val PASS_STEP = "تابع بالخطوة التالية"
     const val START = "ابدأ"
     const val MISSION_USED = "استعملتُها"
     const val LISTEN_PHRASE = "استمع إلى الجملة"
@@ -153,6 +156,9 @@ object Txt {
     const val ADD_CLAUDE_KEY = "أضف مفتاح Claude من الإعدادات"
     const val YOUR_PHRASES = "جملك لليوم"
     const val MJ_GOAL = "استمع إلى ثلاث جمل على الأقل وردّد كلاً منها."
+    /** R51: when Claude cannot prepare the phrases, today's lesson gives them. */
+    const val USE_LESSON_PHRASES = "استعمل جمل درس اليوم"
+    const val LESSON_PHRASES = "جمل من درس اليوم"
 
     // Conversation (artboard 3)
     const val PRESSURE = "الضغط: "
@@ -176,6 +182,9 @@ object Txt {
     const val MAKEUP_DONE = "أنجزتَ التعويض. تابِع إن شئت."
     const val NEED_GEMINI = "المحادثة تحتاج مفتاح Gemini ليسمعك التطبيق. أضِفه من الإعدادات."
     const val LAST_TIME = "تذكّر تصحيحات المرة الماضية"
+    /** R54: «إنهاء» or «رجوع» before the day's conversation is done. */
+    const val END_TALK_ASK = "إنهاء المحادثة؟ لم تكتمل بعد"
+    const val KEEP_TALKING = "تابِع المحادثة"
 
     // Review after the conversation (artboard 4)
     const val BILAN_TITLE = "حصيلة الجلسة"

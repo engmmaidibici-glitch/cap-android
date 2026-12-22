@@ -8,4 +8,6 @@ object Brand {
     const val SOS = "SOS"
     /** Who writes the weekly note on «التقدّم». */
     const val TEACHER = "Claude"
+    /** On a speaker while its voice is fetched (R52). */
+    const val LOADING = "…"
 }

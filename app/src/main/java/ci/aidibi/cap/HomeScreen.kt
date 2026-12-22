@@ -28,8 +28,8 @@ class HomeScreen(
     private val onStart: (Step, Int) -> Unit,
     /** «استعملتُها» on the mission card. */
     private val onMissionUsed: (Chunk) -> Unit,
-    /** The speaker: says the French aloud. */
-    private val onSpeak: (String) -> Unit,
+    /** The speaker: says the French aloud; the speaker tapped shows «…» while the voice is fetched. */
+    private val onSpeak: (String, View) -> Unit,
 ) {
     private fun dp(v: Int) = ctx.dp(v)
     private var today: LocalDate = LocalDate.now()
@@ -39,8 +39,8 @@ class HomeScreen(
         today = now.toLocalDate()
         val first = Prefs.firstDay(ctx)
         val logs = db.days(first, today) // all history since first use: a few hundred rows at most
-        val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(ctx)))
-        val lessonNo = HomeModel.lessonNo(plan, bundle.lessons.size, takenToday(logs, today))
+        val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(ctx), Prefs.passed(ctx, today)))
+        val lessonNo = HomeModel.lessonOfDay(plan, logs, today, bundle.lessons.size)
         val lesson = bundle.lessons.firstOrNull { it.id == lessonNo }
         val hero = HomeModel.hero(plan, HomeModel.practiceMin(logs, today), HomeModel.streak(logs, today))
 
@@ -57,10 +57,6 @@ class HomeScreen(
         page.addView(timeline(plan, lesson, lessonNo, missionChunk(lessonNo, today)), lp(MATCH, WRAP, t = dp(12)))
         return page
     }
-
-    /** The lesson he took today, once done; Task 9 saves its id in the day's log. */
-    private fun takenToday(logs: List<DayLog>, today: LocalDate): Int =
-        logs.firstOrNull { it.date == today && StepKind.LESSON.name in it.doneSteps }?.lessonId ?: 0
 
     /**
      * Today's mission: the one already given today, else [Mission.pick] from the shipped chunks (written and
@@ -182,6 +178,7 @@ class HomeScreen(
                 s.state == StepState.DONE -> doneRow(s, lesson, whens[i])
                 s.kind == StepKind.MISSION -> missionRow(whens[i], mission)
                 s.state == StepState.NOW -> nowRow(s, lesson, lessonNo, whens[i])
+                s.state == StepState.PASSED -> passedRow(s, lesson, lessonNo, whens[i])
                 else -> laterRow(s, lesson, whens[i])
             }
             val below = when {
@@ -229,7 +226,7 @@ class HomeScreen(
             val buttons = ctx.row()
             buttons.addView(ctx.pill(Txt.MISSION_USED, pal.orange, pal.onOrange).apply { setOnClickListener { onMissionUsed(chunk) } }, lp(0, dp(44), 1f))
             buttons.addView(ctx.iconButton(R.drawable.ic_speaker, pal.card, pal.orangeInk, Txt.LISTEN_PHRASE).apply {
-                setOnClickListener { onSpeak(chunk.fr) }
+                setOnClickListener { onSpeak(chunk.fr, it) }
             }, lp(dp(44), dp(44), l = dp(8)))
             c.addView(buttons, lp(MATCH, WRAP, t = dp(10)))
             body.addView(c, lp(MATCH, WRAP, t = dp(6)))
@@ -257,6 +254,18 @@ class HomeScreen(
         c.addView(ctx.pill(Txt.START, pal.accent, pal.onAccent).apply { setOnClickListener { onStart(s, lessonNo) } }, lp(WRAP, dp(44), l = dp(12)))
         body.addView(c, lp(MATCH, WRAP, t = dp(6)))
         return stepRow(dot, dotLp, body)
+    }
+
+    /** A network step he moved past today (R51): «فاتت» in orange, and «ابدأ» to try it again. */
+    private fun passedRow(s: Step, lesson: Lesson?, lessonNo: Int, whenText: String): View {
+        val dot = View(ctx).apply { background = circle(pal.card, pal.orange, dp(2)) }
+        val body = ctx.row()
+        val texts = ctx.column()
+        texts.addView(tag(whenText, pal.orangeInk), lp(MATCH, WRAP))
+        texts.addView(ctx.label(name(s, lesson), 15f, pal.ink, 700, 2), lp(MATCH, WRAP, t = dp(2)))
+        body.addView(texts, lp(0, WRAP, 1f))
+        body.addView(ctx.pill(Txt.START, pal.accentSoft, pal.accent).apply { setOnClickListener { onStart(s, lessonNo) } }, lp(WRAP, dp(44), l = dp(12)))
+        return stepRow(dot, dotLp(), body)
     }
 
     private fun laterRow(s: Step, lesson: Lesson?, whenText: String): View {

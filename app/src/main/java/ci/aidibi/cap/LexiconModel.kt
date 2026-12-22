@@ -47,6 +47,17 @@ object LexiconModel {
         return out.toList()
     }
 
+    /**
+     * R51: Mon jour's phrases when Claude cannot prepare them: the whole sentences of the lesson (no «…», no
+     * " + "), in id order, at most [max]; when the lesson has fewer than 3, its [examples] complete them.
+     */
+    fun lessonPhrases(chunks: List<Chunk>, lessonId: Int, examples: List<Phrase>, max: Int = 5): List<Phrase> {
+        val own = chunks.filter { it.lessonId == lessonId && '…' !in it.fr && " + " !in it.fr }
+            .sortedBy { it.id }
+            .map { Phrase(it.fr, it.ar) }
+        return (if (own.size < 3) own + examples else own).distinctBy { norm(it.fr) }.take(max)
+    }
+
     /** Lower case without French accents, Arabic harakat or tatweel, for search and comparison. */
     fun norm(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFD)

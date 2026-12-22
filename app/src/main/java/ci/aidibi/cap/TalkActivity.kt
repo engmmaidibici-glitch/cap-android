@@ -1,5 +1,6 @@
 package ci.aidibi.cap
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -21,9 +22,12 @@ import java.time.LocalDate
  * in French, with the Arabic under it while his level is A (then behind «الترجمة»), and the answer is played.
  * Arabic from him, or anything said after «SOS», brings the French to say («قل:»). Nothing is corrected during
  * the talk. Every network step runs off the main thread; a failed one keeps what he said and offers «إعادة
- * المحاولة» (Focus 1), and the minutes go on counting. The day's step is saved as soon as Completion.talk holds;
- * «إنهاء» asks Claude for the review and opens [BilanActivity]. Modes: SCENARIO (the day's, or one chosen in the
- * «تحدّث» tab) and MAKEUP (yesterday's scenario). His recordings stay in memory only (R37).
+ * المحاولة» (Focus 1), and the minutes go on counting; when the network or a key keeps the day's conversation
+ * from running, «تابع بالخطوة التالية» moves past it for today (R51). The day's step is saved as soon as
+ * Completion.talk holds; «إنهاء» asks Claude for the review and opens [BilanActivity]. Before the step is done,
+ * «إنهاء» and «رجوع» ask first, and coming back the same day goes on with the same conversation: its lines, his
+ * turns and its active seconds (R54). Modes: SCENARIO (the day's, or one chosen in the «تحدّث» tab) and MAKEUP
+ * (yesterday's scenario). His recordings stay in memory only (R37).
  */
 class TalkActivity : PracticeActivity() {
     private var mode = TalkMode.SCENARIO
@@ -33,6 +37,8 @@ class TalkActivity : PracticeActivity() {
     private var teacher = TeacherJson.DEFAULT
     private var showArabic = true
     private var sessionId = 0L
+    private var priorSec = 0 // active seconds of this conversation in earlier visits of its day (R54)
+    private var pendingBilan: Intent? = null // a review that came while the screen was in the background
     private val lines = ArrayList<Line>() // the other side's opening, then every French line in order
     private var myTurns = 0
     private var doneToday = false
@@ -89,24 +95,47 @@ class TalkActivity : PracticeActivity() {
         base = choose(all, b?.getString(SCENARIO))
         scenario = TalkModel.effective(base, TalkModel.weekIndex(Prefs.firstDay(this), day))
         sessionId = b?.getLong(SESSION, 0L) ?: 0L
-        if (sessionId == 0L) sessionId = db.newSession(if (mode == TalkMode.MAKEUP) Db.KIND_MAKEUP else Db.KIND_TALK, base.id, day)
+        val kind = if (mode == TalkMode.MAKEUP) Db.KIND_MAKEUP else Db.KIND_TALK
+        // R54: today's unfinished conversation of this scenario goes on where he left it.
+        var resumed = false
+        if (sessionId == 0L) db.openSession(kind, base.id, day)?.let {
+            sessionId = it
+            resumed = true
+        }
+        if (sessionId == 0L) sessionId = db.newSession(kind, base.id, day)
+        priorSec = db.sessionSec(sessionId)
+        b?.getBundle(PENDING_BILAN)?.let { pendingBilan = Intent(this, BilanActivity::class.java).putExtras(it) }
         restore()
         doneToday = step()?.let { it.name in db.day(day).doneSteps } ?: false
         sosArmed = b?.getBoolean(SOS_ARMED) ?: false
         build()
-        // The other side opens the conversation.
-        if (b == null) scroll.post { if (alive) speak(base.openingFr) }
+        if (b != null) return
+        val last = lines.last()
+        when {
+            // His last turn never got its answer: it is asked for again.
+            resumed && last.fromMe -> run(Job.Reply)
+            // The other side opens the conversation, or says its last line again.
+            else -> scroll.post { if (alive) speak(last.fr) }
+        }
     }
 
     override fun onResume() {
         super.onResume()
         front = true
+        // A review that came while he was away opens now: Android may refuse a screen opened from the background.
+        pendingBilan?.let {
+            pendingBilan = null
+            startActivity(it)
+            finish()
+            return
+        }
         if (::timer.isInitialized) ticker.post(tick)
     }
 
     override fun onPause() {
         front = false
         ticker.removeCallbacks(tick)
+        if (sessionId != 0L) db.saveSessionSec(sessionId, talkSeconds())
         super.onPause()
     }
 
@@ -116,7 +145,11 @@ class TalkActivity : PracticeActivity() {
         out.putLong(SESSION, sessionId)
         out.putString(SCENARIO, base.id)
         out.putBoolean(SOS_ARMED, sosArmed)
+        pendingBilan?.extras?.let { out.putBundle(PENDING_BILAN, it) }
     }
+
+    /** His active seconds in this conversation, over all the visits of its day (R54). */
+    private fun talkSeconds(): Int = priorSec + activeSeconds()
 
     override fun notice(text: String, color: Int) {
         if (!::status.isInitialized) return
@@ -132,6 +165,31 @@ class TalkActivity : PracticeActivity() {
         if (running == null) return true
         notice(Txt.WAIT_LEAVE, pal.orangeInk)
         return false
+    }
+
+    /** R54: before the day's conversation is done, «رجوع» asks first; the conversation goes on when he comes back. */
+    override fun leave() {
+        if (step() == null || doneToday) finish() else confirmEnd { finish() }
+    }
+
+    /** «إنهاء المحادثة؟ لم تكتمل بعد» with «إنهاء» and «تابِع المحادثة». */
+    private fun confirmEnd(end: () -> Unit) {
+        val d = AlertDialog.Builder(this)
+            .setTitle(Txt.END_TALK_ASK)
+            .setPositiveButton(Txt.END) { _, _ -> if (alive) end() }
+            .setNegativeButton(Txt.KEEP_TALKING, null)
+            .create()
+        d.show()
+        d.window?.decorView?.layoutDirection = View.LAYOUT_DIRECTION_RTL
+    }
+
+    /**
+     * «تابع بالخطوة التالية» (R51) when the day's step of this screen is still to do; none for a conversation
+     * that completes no step (Sundays) or once it is done.
+     */
+    private fun passView(): View? {
+        val st = step() ?: return null
+        return if (doneToday) null else passButton(st)
     }
 
     /** The scenario kept across a rebuild, else the one chosen in the «تحدّث» tab, else the day's. */
@@ -180,8 +238,11 @@ class TalkActivity : PracticeActivity() {
             setPadding(dp(14), dp(14), dp(14), dp(14))
             clipChildren = false
         }
-        if (gemini == null) page.addView(warning(Txt.NEED_GEMINI), lp(MATCH, WRAP, b = dp(12)))
-        if (Prefs.claudeKey(this).isBlank()) page.addView(warning(Txt.ADD_CLAUDE_KEY), lp(MATCH, WRAP, b = dp(12)))
+        val noGemini = gemini == null
+        val noClaude = Prefs.claudeKey(this).isBlank()
+        if (noGemini) page.addView(warning(Txt.NEED_GEMINI), lp(MATCH, WRAP, b = dp(12)))
+        if (noClaude) page.addView(warning(Txt.ADD_CLAUDE_KEY), lp(MATCH, WRAP, b = dp(12)))
+        if (noGemini || noClaude) passView()?.let { page.addView(it, lp(MATCH, WRAP, b = dp(12))) }
         recall()?.let { page.addView(it, lp(MATCH, WRAP, b = dp(12))) }
         chat = column().apply { clipChildren = false }
         page.addView(chat, lp(MATCH, WRAP))
@@ -194,7 +255,7 @@ class TalkActivity : PracticeActivity() {
         toBottom()
     }
 
-    private fun timerText(): String = TalkModel.clock(activeSeconds()) + " / " + TalkModel.clock(TalkModel.TALK_TARGET_SEC)
+    private fun timerText(): String = TalkModel.clock(talkSeconds()) + " / " + TalkModel.clock(TalkModel.TALK_TARGET_SEC)
 
     private fun warning(text: String): View = label(text, 13f, pal.red, 600, 4).apply {
         background = shape(pal.redSoft, dp(12).toFloat())
@@ -214,7 +275,7 @@ class TalkActivity : PracticeActivity() {
             val r = row()
             r.addView(fr(p.betterFr, 14f, pal.ink, 600).apply { setLineHeight(sp(20f)) }, lp(0, WRAP, 1f))
             r.addView(iconButton(R.drawable.ic_speaker, pal.card, pal.green, Txt.LISTEN_BETTER, box = 36, glyph = 16).apply {
-                setOnClickListener { speak(p.betterFr) }
+                setOnClickListener { speak(p.betterFr, from = it) }
             }, lp(dp(36), dp(36), l = dp(8)))
             c.addView(r, lp(MATCH, WRAP, t = dp(6)))
         }
@@ -256,8 +317,8 @@ class TalkActivity : PracticeActivity() {
         }
         if (arabic != null) c.addView(arabic, lp(MATCH, WRAP, t = dp(8)))
         val buttons = row()
-        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(l.fr) } }, lp(WRAP, WRAP))
-        buttons.addView(mini(slowText()).apply { setOnClickListener { speak(l.fr, 0.7f) } }, lp(WRAP, WRAP, l = dp(6)))
+        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(l.fr, from = it) } }, lp(WRAP, WRAP))
+        buttons.addView(mini(slowText()).apply { setOnClickListener { speak(l.fr, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(6)))
         if (arabic != null && !showArabic) {
             buttons.addView(mini(Txt.TRANSLATION, ink = pal.quiet).apply {
                 setOnClickListener { arabic.visibility = if (arabic.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
@@ -285,7 +346,7 @@ class TalkActivity : PracticeActivity() {
         }
         r.addView(label(Txt.UNCLEAR_WORD, 12f, pal.orangeInk, 600), lp(WRAP, WRAP))
         r.addView(fr("«\u00A0$word\u00A0»", 12f, pal.orangeInk, 600, 2), lp(0, WRAP, 1f, l = dp(6)))
-        r.addView(mini(Txt.LISTEN, ink = pal.orangeInk).apply { setOnClickListener { speak(word) } }, lp(WRAP, WRAP, l = dp(8)))
+        r.addView(mini(Txt.LISTEN, ink = pal.orangeInk).apply { setOnClickListener { speak(word, from = it) } }, lp(WRAP, WRAP, l = dp(8)))
         return r
     }
 
@@ -299,8 +360,8 @@ class TalkActivity : PracticeActivity() {
         }, lp(MATCH, WRAP, t = dp(6)))
         c.addView(label(p.ar, 13f, body, 400, 6), lp(MATCH, WRAP, t = dp(4)))
         val buttons = row()
-        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker, pal.orangeInk).apply { setOnClickListener { speak(p.fr) } }, lp(WRAP, WRAP))
-        buttons.addView(mini(slowText(), ink = pal.orangeInk).apply { setOnClickListener { speak(p.fr, 0.7f) } }, lp(WRAP, WRAP, l = dp(6)))
+        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker, pal.orangeInk).apply { setOnClickListener { speak(p.fr, from = it) } }, lp(WRAP, WRAP))
+        buttons.addView(mini(slowText(), ink = pal.orangeInk).apply { setOnClickListener { speak(p.fr, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(6)))
         c.addView(buttons, lp(MATCH, WRAP, t = dp(8)))
         return c
     }
@@ -501,6 +562,8 @@ class TalkActivity : PracticeActivity() {
         r.addView(label(text, 13f, pal.red, 600, 5), lp(0, WRAP, 1f))
         r.addView(mini(Txt.RETRY).apply { setOnClickListener { failed?.let { if (running == null) run(it) } } }, lp(WRAP, WRAP, l = dp(8)))
         pending.addView(r, lp(MATCH, WRAP))
+        // R51: the network or a key keeps the day's conversation from running: he may move on for today.
+        if (job != Job.Review) passView()?.let { pending.addView(it, lp(MATCH, WRAP, t = dp(8))) }
         toBottom()
     }
 
@@ -554,7 +617,7 @@ class TalkActivity : PracticeActivity() {
     /** The day's step, as soon as ten of his turns or ten active minutes are reached; he may go on. */
     private fun checkDone() {
         val st = step() ?: return
-        if (doneToday || !Completion.talk(myTurns, activeSeconds())) return
+        if (doneToday || !Completion.talk(myTurns, talkSeconds())) return
         doneToday = true
         markDone(st)
         doneNote.visibility = View.VISIBLE
@@ -562,7 +625,10 @@ class TalkActivity : PracticeActivity() {
 
     // the end
 
-    /** «إنهاء»: Claude's review of the whole talk; with nothing said in French there is nothing to review. */
+    /**
+     * «إنهاء»: Claude's review of the whole talk; with nothing said in French there is nothing to review. Before
+     * the day's step is done it asks first (R54).
+     */
     private fun endTalk() {
         if (recording) return
         if (running != null) {
@@ -570,11 +636,12 @@ class TalkActivity : PracticeActivity() {
             notice(Txt.WAIT_LEAVE, pal.orangeInk)
             return
         }
-        if (myTurns == 0) {
-            finish()
-            return
-        }
-        run(Job.Review)
+        if (step() != null && !doneToday) confirmEnd { review() } else review()
+    }
+
+    private fun review() {
+        if (running != null) return
+        if (myTurns == 0) finish() else run(Job.Review)
     }
 
     /**
@@ -586,15 +653,20 @@ class TalkActivity : PracticeActivity() {
         for (p in b.points) db.addPoint(sessionId, p.saidFr, p.betterFr, p.whyAr, false)
         for (u in b.unsure) db.addPoint(sessionId, u, "", "", true)
         keepChunks(b.chunks)
+        db.saveSessionSec(sessionId, talkSeconds())
         db.endSession(sessionId, System.currentTimeMillis())
-        startActivity(
-            Intent(this, BilanActivity::class.java)
-                .putExtra(BilanActivity.EXTRA_SESSION, sessionId)
-                .putExtra(BilanActivity.EXTRA_SECONDS, activeSeconds())
-                .putExtra(BilanActivity.EXTRA_ERROR_LINES, b.errorLines)
-                .putExtra(BilanActivity.EXTRA_SCENARIO, base.id)
-                .putExtra(BilanActivity.EXTRA_DAY, day.toString())
-        )
+        val bilan = Intent(this, BilanActivity::class.java)
+            .putExtra(BilanActivity.EXTRA_SESSION, sessionId)
+            .putExtra(BilanActivity.EXTRA_SECONDS, talkSeconds())
+            .putExtra(BilanActivity.EXTRA_ERROR_LINES, b.errorLines)
+            .putExtra(BilanActivity.EXTRA_SCENARIO, base.id)
+            .putExtra(BilanActivity.EXTRA_DAY, day.toString())
+        if (!front) {
+            // It opens in onResume, when he comes back.
+            pendingBilan = bilan
+            return
+        }
+        startActivity(bilan)
         finish()
     }
 
@@ -621,6 +693,7 @@ class TalkActivity : PracticeActivity() {
         private const val SESSION = "session"
         private const val SCENARIO = "scenarioId"
         private const val SOS_ARMED = "sos"
+        private const val PENDING_BILAN = "pendingBilan"
         private const val MAX_UNCLEAR = 3
 
         /**

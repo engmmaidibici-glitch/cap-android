@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private var voice: Voice? = null
     private val player: Player by lazy { Player(this) } // the recordings on «التقدّم»
     private var gemini: Gemini? = null
+    private var fetchingFrom: View? = null // the speaker showing «…» while its voice is fetched (R52)
 
     override fun onCreate(b: Bundle?) {
         applyLook()
@@ -61,6 +62,36 @@ class MainActivity : Activity() {
         Widget.update(this) // after render, which may have just given today's mission
         // Here, not in onCreate: the launcher, widget and reminders resume a screen that may be days old.
         SyncJob.run(this)
+        prefetch()
+    }
+
+    /**
+     * R52: with a Gemini key, today's lesson (template, examples, model sentence) and the twelve listening
+     * sentences are voiced ahead in the background, so they play at once later on a weak network.
+     */
+    private fun prefetch() {
+        if (Prefs.geminiKey(this).isBlank()) return
+        val today = LocalDate.now()
+        val first = Prefs.firstDay(this)
+        val logs = db.days(minOf(first, today), today)
+        val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(this)))
+        val n = HomeModel.lessonOfDay(plan, logs, today, bundle.lessons.size)
+        val texts = ArrayList<String>()
+        bundle.lessons.firstOrNull { it.id == n }?.let { l ->
+            texts += LessonText.templateSpeech(l)
+            texts += l.examples.map { it.fr }
+            texts += l.tryExpectedFr
+        }
+        val chunks = db.allChunks(bundle)
+        val kept = db.listenDay(today)?.ids
+        val listen = if (kept != null) {
+            val byId = chunks.associateBy { it.id }
+            kept.mapNotNull { byId[it] }
+        } else {
+            LexiconModel.listenSet(db.cards(), chunks, n, today) // as the listening will choose them, nothing saved
+        }
+        texts += listen.map { it.fr }
+        Prefetch.run(this, texts)
     }
 
     override fun onPause() {
@@ -119,13 +150,13 @@ class MainActivity : Activity() {
         val width = if (wide) dp(640) else MATCH
         if (tab == 2) {
             // It scrolls its own rows, so it is not put in a ScrollView.
-            val words = LexiconScreen(this, pal, db, bundle, lex, ::openReview, ::speak).build()
+            val words = LexiconScreen(this, pal, db, bundle, lex, ::openReview) { fr -> speak(fr) }.build()
             content.addView(words, FrameLayout.LayoutParams(width, MATCH, Gravity.CENTER_HORIZONTAL))
             renderNav()
             return
         }
         val page = when (tab) {
-            0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed, ::speak).build()
+            0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed) { fr, v -> speak(fr, v) }.build()
             1 -> TalkTab(this, pal, bundle, ::openTalk).build()
             else -> ProgressScreen(this, pal, db, player).build()
         }
@@ -200,15 +231,29 @@ class MainActivity : Activity() {
         Toast.makeText(this, Txt.SOON, Toast.LENGTH_SHORT).show()
     }
 
-    /** Says the French aloud with the saved Gemini key and voice (the phone's French voice when there is none). */
-    private fun speak(fr: String) {
+    /**
+     * Says the French aloud with the saved Gemini key and voice (the phone's French voice when there is none);
+     * [from], the speaker tapped, shows «…» until the sound starts.
+     */
+    private fun speak(fr: String, from: View? = null) {
         val g = gemini ?: Prefs.gemini(this).also { gemini = it }
         val v = voice ?: Voice(this, g).also { voice = it }
-        v.say(fr) { g?.let { Prefs.saveModels(this, it) } }
+        fetching(from)
+        v.say(fr, started = { fetching(null) }) {
+            fetching(null)
+            g?.let { Prefs.saveModels(this, it) }
+        }
+    }
+
+    private fun fetching(v: View?) {
+        fetchingFrom?.let { loading(it, false, pal.accent) }
+        fetchingFrom = v
+        v?.let { loading(it, true, pal.accent) }
     }
 
     /** Stops any sound, keeps the Gemini models found, and lets go of the voice; the next tap builds it again from Prefs. */
     private fun quiet() {
+        fetching(null)
         player.stop()
         gemini?.let { Prefs.saveModels(this, it) }
         voice?.release()

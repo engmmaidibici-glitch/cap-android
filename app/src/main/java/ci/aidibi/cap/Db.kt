@@ -11,7 +11,7 @@ import java.time.LocalDate
  * Bump on every schema change, and add its step to [Db.onUpgrade]. Version 4 is the first release (R50): from
  * there on his data is never dropped.
  */
-private const val DB_VERSION = 4
+private const val DB_VERSION = 5
 
 /** What was done on one day. [doneSteps] holds step names such as "LESSON" or "TALK". */
 data class DayLog(
@@ -49,7 +49,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
         db.execSQL("CREATE TABLE cards (chunk_id TEXT PRIMARY KEY, box INTEGER NOT NULL, due TEXT NOT NULL)")
         db.execSQL("CREATE TABLE extra_chunks (id TEXT PRIMARY KEY, fr TEXT NOT NULL, ar TEXT NOT NULL, source TEXT NOT NULL, lesson_id INTEGER)")
         db.execSQL("CREATE TABLE days (date TEXT PRIMARY KEY, practice_sec INTEGER NOT NULL DEFAULT 0, spoken_sec INTEGER NOT NULL DEFAULT 0, words INTEGER NOT NULL DEFAULT 0, pauses INTEGER NOT NULL DEFAULT 0, done_steps TEXT NOT NULL DEFAULT '', lesson_id INTEGER NOT NULL DEFAULT 0, makeup_done INTEGER NOT NULL DEFAULT 0, mission_used INTEGER NOT NULL DEFAULT 0)")
-        db.execSQL("CREATE TABLE sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, kind TEXT NOT NULL, scenario_id TEXT, started INTEGER NOT NULL, ended INTEGER)")
+        db.execSQL("CREATE TABLE sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, kind TEXT NOT NULL, scenario_id TEXT, started INTEGER NOT NULL, ended INTEGER, active_sec INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE turns (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, from_me INTEGER NOT NULL, fr TEXT NOT NULL, ar TEXT NOT NULL, audio_file TEXT, unclear TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE TABLE points (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, said_fr TEXT NOT NULL, better_fr TEXT NOT NULL, why_ar TEXT NOT NULL, unsure INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE missions (date TEXT PRIMARY KEY, chunk_id TEXT NOT NULL, used_ts INTEGER)")
@@ -73,7 +73,8 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
             onCreate(db)
             return
         }
-        // if (oldVersion < 5) { db.execSQL("ALTER TABLE … ADD COLUMN …") }
+        // 5: a conversation goes on across visits of its day (R54), so its active seconds are kept with it.
+        if (oldVersion < 5) db.execSQL("ALTER TABLE sessions ADD COLUMN active_sec INTEGER NOT NULL DEFAULT 0")
     }
 
     private fun <T> query(sql: String, vararg args: String, row: (Cursor) -> T): List<T> =
@@ -181,6 +182,21 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
 
     fun endSession(id: Long, ts: Long) {
         writableDatabase.update("sessions", ContentValues().apply { put("ended", ts) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    /** The newest session of [kind] and [scenarioId] counted for [date] that was not ended (no review yet), if any. */
+    fun openSession(kind: String, scenarioId: String, date: LocalDate): Long? =
+        query(
+            "SELECT id FROM sessions WHERE date = ? AND kind = ? AND scenario_id = ? AND ended IS NULL ORDER BY id DESC LIMIT 1",
+            date.toString(), kind, scenarioId,
+        ) { it.getLong(0) }.firstOrNull()
+
+    /** The active seconds of a session over all its visits (R54). */
+    fun sessionSec(id: Long): Int =
+        query("SELECT active_sec FROM sessions WHERE id = ?", id.toString()) { it.getInt(0) }.firstOrNull() ?: 0
+
+    fun saveSessionSec(id: Long, sec: Int) {
+        writableDatabase.update("sessions", ContentValues().apply { put("active_sec", sec) }, "id = ?", arrayOf(id.toString()))
     }
 
     /** The scenario of the last conversation started on [date] (a talk or a makeup), if any. */

@@ -116,7 +116,7 @@ class ReviewActivity : PracticeActivity() {
         }
         c.addView(fr(item.fr, 20f, pal.ink, 700).apply { setLineHeight(sp(28f)) }, lp(0, WRAP, 1f))
         c.addView(iconButton(R.drawable.ic_speaker, pal.card, pal.accent, Txt.LISTEN_PHRASE).apply {
-            setOnClickListener { speak(LexiconModel.speech(item.fr)) }
+            setOnClickListener { speak(LexiconModel.speech(item.fr), from = it) }
         }, lp(dp(44), dp(44), l = dp(12)))
         answer.addView(c, lp(MATCH, WRAP))
         buttons.removeAllViews()

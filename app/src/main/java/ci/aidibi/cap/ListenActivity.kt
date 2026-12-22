@@ -60,11 +60,7 @@ class ListenActivity : PracticeActivity() {
      * time get their card (R41). Later visits of the day reuse them (R44).
      */
     private fun newDay(chunks: List<Chunk>): ListenDay {
-        val logs = db.days(Prefs.firstDay(this), day)
-        val plan = DayPlan.build(HomeModel.dayInput(day, Prefs.firstDay(this), logs, Prefs.times(this)))
-        val today = logs.firstOrNull { it.date == day }
-        val taken = if (today != null && StepKind.LESSON.name in today.doneSteps) today.lessonId else 0
-        val lesson = HomeModel.lessonNo(plan, bundle.lessons.size, taken)
+        val lesson = lessonOfDay()
         val set = LexiconModel.listenSet(db.cards(), chunks, lesson, day)
         Lexicon.giveCards(db, set.filter { LexiconModel.entersByListening(it) }, day)
         return ListenDay(day, lesson, set.map { it.id }, emptySet()).also { db.saveListenDay(it) }
@@ -113,8 +109,8 @@ class ListenActivity : PracticeActivity() {
         c.addView(fr(item.fr, 22f, pal.ink, 700).apply { setLineHeight(sp(30f)) }, lp(MATCH, WRAP))
         c.addView(label(item.ar, 15f, pal.quiet, 400, 6), lp(MATCH, WRAP, t = dp(8)))
         val r = row()
-        r.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(item.fr) } }, lp(WRAP, WRAP))
-        r.addView(mini(slowText()).apply { setOnClickListener { speak(item.fr, 0.7f) } }, lp(WRAP, WRAP, l = dp(8)))
+        r.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(item.fr, from = it) } }, lp(WRAP, WRAP))
+        r.addView(mini(slowText()).apply { setOnClickListener { speak(item.fr, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(8)))
         c.addView(r, lp(MATCH, WRAP, t = dp(14)))
         page.addView(c, lp(MATCH, WRAP))
         heardSlot = column().apply { visibility = View.GONE }
