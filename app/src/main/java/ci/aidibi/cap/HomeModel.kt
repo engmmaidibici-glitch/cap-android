@@ -11,8 +11,6 @@ data class Hero(val minutes: Int, val target: Int, val streak: Int, val line: St
 object HomeModel {
     /** Between the parts of a step's line. */
     const val SEP = " · "
-    private const val STREAK_DAYS = 60L
-
     fun hero(plan: Plan, practiceMin: Int, streak: Int): Hero {
         val target = DayPlan.TARGET_MIN
         val left = Txt.minutesLeft(maxOf(0, target - practiceMin))
@@ -95,11 +93,9 @@ object HomeModel {
         return DayInput(today, done, lastLesson, yesterdayTalk, firstDay == today, times)
     }
 
-    /** Days in a row with a conversation, over the last 60 days (today included). */
-    fun streak(logs: List<DayLog>, today: LocalDate): Int {
-        val from = today.minusDays(STREAK_DAYS - 1)
-        return Streak.count(logs.filter { it.date in from..today }.associate { it.date to it.talkDone }, today)
-    }
+    /** Days in a row with a conversation, from all the stored days ([logs]: every day since first use). */
+    fun streak(logs: List<DayLog>, today: LocalDate): Int =
+        Streak.count(logs.filter { it.date <= today }.associate { it.date to it.talkDone }, today)
 
     /** Whole minutes practised today. */
     fun practiceMin(logs: List<DayLog>, today: LocalDate): Int = (logs.firstOrNull { it.date == today }?.practiceSec ?: 0) / 60

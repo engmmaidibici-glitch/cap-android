@@ -167,8 +167,10 @@ class HomeModelTest {
         assertEquals(0, HomeModel.practiceMin(emptyList(), D))
     }
 
-    @Test fun streakLooksBackSixtyDays() {
-        val logs = (1..80).map { log(D.minusDays(it.toLong()), setOf("TALK")) }
-        assertEquals(59, HomeModel.streak(logs, D))
+    @Test fun streakLongerThanSixtyDaysCountsFully() {
+        val withToday = (0..74).map { log(D.minusDays(it.toLong()), setOf("TALK")) }
+        assertEquals(75, HomeModel.streak(withToday, D))
+        val todayNotDone = (1..74).map { log(D.minusDays(it.toLong()), setOf("TALK")) } + log(D, setOf("LESSON"))
+        assertEquals(74, HomeModel.streak(todayNotDone, D))
     }
 }

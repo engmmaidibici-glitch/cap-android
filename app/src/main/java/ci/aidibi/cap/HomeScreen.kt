@@ -37,7 +37,7 @@ class HomeScreen(
         val now = LocalDateTime.now()
         val today = now.toLocalDate()
         val first = Prefs.firstDay(ctx)
-        val logs = db.days(minOf(first, today.minusDays(60)), today)
+        val logs = db.days(first, today) // all history since first use: a few hundred rows at most
         val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(ctx)))
         val lessonNo = HomeModel.lessonNo(plan, bundle.lessons.size, takenToday(logs, today))
         val lesson = bundle.lessons.firstOrNull { it.id == lessonNo }
