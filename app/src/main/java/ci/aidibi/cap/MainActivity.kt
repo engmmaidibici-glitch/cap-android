@@ -75,7 +75,8 @@ class MainActivity : Activity() {
         val first = Prefs.firstDay(this)
         val logs = db.days(minOf(first, today), today)
         val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(this)))
-        val n = HomeModel.lessonOfDay(plan, logs, today, bundle.lessons.size)
+        val focus = (db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT).focusLessonIds
+        val n = HomeModel.lessonOfDay(plan, logs, today, bundle.lessons.size, focus)
         val texts = ArrayList<String>()
         bundle.lessons.firstOrNull { it.id == n }?.let { l ->
             texts += LessonText.templateSpeech(l)

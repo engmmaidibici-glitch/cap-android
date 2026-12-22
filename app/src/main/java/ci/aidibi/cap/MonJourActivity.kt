@@ -285,9 +285,9 @@ class MonJourActivity : PracticeActivity() {
         for (ph in p) {
             if (!knownFr.add(norm(ph.fr))) continue
             n++
-            val id = prefix() + n
-            db.addChunk(Chunk(id, ph.fr, ph.ar, Source.TALK, null))
-            db.saveCard(Srs.fresh(id, day))
+            val chunk = Chunk(prefix() + n, ph.fr, ph.ar, Source.TALK, null)
+            db.addChunk(chunk)
+            Lexicon.giveCards(db, listOf(chunk), day) // R56: at most 6 new a day
         }
         phrases = p
         fromLesson = false

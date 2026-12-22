@@ -677,9 +677,9 @@ class TalkActivity : PracticeActivity() {
         for (p in phrases) {
             if (!known.add(norm(p.fr))) continue
             n++
-            val id = BilanActivity.chunkPrefix(sessionId) + n
-            db.addChunk(Chunk(id, p.fr, p.ar, Source.TALK, null))
-            db.saveCard(Srs.fresh(id, day))
+            val chunk = Chunk(BilanActivity.chunkPrefix(sessionId) + n, p.fr, p.ar, Source.TALK, null)
+            db.addChunk(chunk)
+            Lexicon.giveCards(db, listOf(chunk), day) // R56: at most 6 new a day
         }
     }
 

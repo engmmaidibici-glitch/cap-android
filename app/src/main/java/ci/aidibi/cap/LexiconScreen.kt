@@ -21,6 +21,7 @@ import java.time.LocalDate
 
 /** Giving chunks their review cards (R41): a card that exists is never reset. */
 object Lexicon {
+    /** Every place that makes new cards comes here, so at most [Srs.NEW_PER_DAY] a day come due (R56). */
     fun giveCards(db: Db, chunks: List<Chunk>, today: LocalDate) {
         for (c in LexiconModel.newCards(chunks, db.cards(), today)) db.saveCard(c)
     }

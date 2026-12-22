@@ -78,19 +78,39 @@ object HomeModel {
         Txt.dayName(now.toLocalDate()) + " " + now.dayOfMonth + " " + Txt.monthName(now.monthValue) + SEP + clock(now.toLocalTime())
 
     /**
-     * The lesson to show: the one taken today once done ([takenToday], 0 if none), else the plan's. The plan may
-     * give 0 (no lesson done yet and a missed day) or a number past the last lesson, so it is kept in 1..[lessonCount].
+     * The lesson to show: the one taken today once done ([takenToday], 0 if none), else the plan's; the plan's 0
+     * (no lesson done yet and a missed day) is lesson 1. Past the last lesson the lessons come round again (R57):
+     * the teacher file's [focus] lessons in their order, or every lesson from 1 when it names none, taken by
+     * [pastEnd], the number of lessons done since the last one was reached.
      */
-    fun lessonNo(plan: Plan, lessonCount: Int, takenToday: Int = 0): Int =
-        (if (takenToday > 0) takenToday else plan.lessonId).coerceIn(1, maxOf(1, lessonCount))
+    fun lessonNo(plan: Plan, lessonCount: Int, takenToday: Int = 0, pastEnd: Int = 0, focus: List<Int> = emptyList()): Int {
+        val count = maxOf(1, lessonCount)
+        if (takenToday > 0) return takenToday.coerceIn(1, count)
+        if (plan.lessonId <= count) return plan.lessonId.coerceIn(1, count)
+        val round = focus.filter { it in 1..count }.distinct().ifEmpty { (1..count).toList() }
+        return round[Math.floorMod(pastEnd, round.size)]
+    }
 
     /** The lesson taken on [today] once its step is done, else 0. */
     fun takenToday(logs: List<DayLog>, today: LocalDate): Int =
         logs.firstOrNull { it.date == today && StepKind.LESSON.name in it.doneSteps }?.lessonId ?: 0
 
-    /** Today's lesson, as the home shows it, from the stored days ([logs]: every day since first use). */
-    fun lessonOfDay(plan: Plan, logs: List<DayLog>, today: LocalDate, lessonCount: Int): Int =
-        lessonNo(plan, lessonCount, takenToday(logs, today))
+    /**
+     * The lessons done before [today] on the days after the last lesson ([lessonCount]) was first done: how far
+     * the lessons have come round since (R57); 0 until the last lesson is done.
+     */
+    fun lessonsPastEnd(logs: List<DayLog>, today: LocalDate, lessonCount: Int): Int {
+        val done = logs.filter { it.date < today && StepKind.LESSON.name in it.doneSteps }
+        val end = done.filter { it.lessonId >= lessonCount }.minOfOrNull { it.date } ?: return 0
+        return done.count { it.date > end }
+    }
+
+    /**
+     * Today's lesson, as the home shows it, from the stored days ([logs]: every day since first use) and the
+     * teacher file's focus lessons ([focus]).
+     */
+    fun lessonOfDay(plan: Plan, logs: List<DayLog>, today: LocalDate, lessonCount: Int, focus: List<Int> = emptyList()): Int =
+        lessonNo(plan, lessonCount, takenToday(logs, today), lessonsPastEnd(logs, today, lessonCount), focus)
 
     /**
      * The days left on the Claude key (below 0: expired that long ago) once the home screen should warn, from

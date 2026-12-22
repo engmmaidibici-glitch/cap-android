@@ -212,7 +212,8 @@ abstract class PracticeActivity : Activity() {
         val first = Prefs.firstDay(this)
         val logs = db.days(minOf(first, day), day)
         val plan = DayPlan.build(HomeModel.dayInput(day, first, logs, Prefs.times(this)))
-        return HomeModel.lessonOfDay(plan, logs, day, bundle.lessons.size)
+        val focus = (db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT).focusLessonIds
+        return HomeModel.lessonOfDay(plan, logs, day, bundle.lessons.size, focus)
     }
 
     /**

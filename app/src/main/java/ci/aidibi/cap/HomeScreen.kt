@@ -40,7 +40,8 @@ class HomeScreen(
         val first = Prefs.firstDay(ctx)
         val logs = db.days(first, today) // all history since first use: a few hundred rows at most
         val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(ctx), Prefs.passed(ctx, today)))
-        val lessonNo = HomeModel.lessonOfDay(plan, logs, today, bundle.lessons.size)
+        val focus = (db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT).focusLessonIds
+        val lessonNo = HomeModel.lessonOfDay(plan, logs, today, bundle.lessons.size, focus)
         val lesson = bundle.lessons.firstOrNull { it.id == lessonNo }
         val hero = HomeModel.hero(plan, HomeModel.practiceMin(logs, today), HomeModel.streak(logs, today))
 

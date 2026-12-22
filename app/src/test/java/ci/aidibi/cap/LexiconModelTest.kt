@@ -153,6 +153,13 @@ class LexiconModelTest {
         assertEquals(12, LexiconModel.due(other, many, today).size)
     }
 
+    @Test fun newCardsComeAtMostSixADay() {
+        val made = LexiconModel.newCards(other.take(8), listOf(Card("x", 1, today)), today)
+        assertEquals(8, made.size)
+        assertEquals(List(5) { today } + List(3) { today.plusDays(1) }, made.map { it.due }) // one box-1 card was already due today
+        assertTrue(made.all { it.box == 1 })
+    }
+
     @Test fun newCardsOnlyForChunksWithoutOne() {
         val new = LexiconModel.newCards(words, listOf(Card("a", 4, today.plusDays(8))), today)
         assertEquals(listOf("b", "c", "d").map { Srs.fresh(it, today) }, new)

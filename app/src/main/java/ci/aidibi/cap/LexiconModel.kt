@@ -88,10 +88,21 @@ object LexiconModel {
         return Srs.dueToday(cards.filter { it.chunkId in known }, today, limit)
     }
 
-    /** A fresh card for each of [chunks] that has none (R41). */
+    /**
+     * A fresh card for each of [chunks] that has none (R41), in box 1, due on [Srs.freshDue]: at most
+     * [Srs.NEW_PER_DAY] new phrases come due on one day, the rest on the days after (R56).
+     */
     fun newCards(chunks: List<Chunk>, cards: List<Card>, today: LocalDate): List<Card> {
         val have = cards.mapTo(HashSet()) { it.chunkId }
-        return chunks.filter { it.id !in have }.map { Srs.fresh(it.id, today) }
+        val all = cards.toMutableList()
+        val made = ArrayList<Card>()
+        for (c in chunks) {
+            if (!have.add(c.id)) continue
+            val card = Srs.fresh(c.id, Srs.freshDue(all, today))
+            all += card
+            made += card
+        }
+        return made
     }
 
     private fun words(s: String): Set<String> = norm(s).split(notWord).filterTo(HashSet()) { it.isNotEmpty() }

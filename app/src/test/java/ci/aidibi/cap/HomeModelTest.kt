@@ -140,10 +140,40 @@ class HomeModelTest {
 
     @Test fun lessonIdIsClamped() {
         assertEquals(1, HomeModel.lessonNo(plan(emptySet(), yesterday = false, last = 0), 20)) // 0: missed day before any lesson
-        assertEquals(20, HomeModel.lessonNo(plan(emptySet(), last = 20), 20))                  // 21: past the last lesson
+        assertEquals(1, HomeModel.lessonNo(plan(emptySet(), last = 20), 20))                   // 21: past the last lesson, round again from 1 (R57; was 20)
         assertEquals(4, HomeModel.lessonNo(plan(emptySet(), last = 3), 20))
         assertEquals(3, HomeModel.lessonNo(plan(emptySet(), last = 3), 20, takenToday = 3))     // the one he took today wins
         assertEquals(20, HomeModel.lessonNo(plan(emptySet(), last = 3), 20, takenToday = 25))
+    }
+
+    // past the last lesson (R57)
+
+    @Test fun pastTheEndTheFocusLessonsComeRound() {
+        val p = plan(emptySet(), last = 20)
+        assertEquals(listOf(2, 5, 9, 2), (0..3).map { HomeModel.lessonNo(p, 20, pastEnd = it, focus = listOf(2, 5, 9)) })
+        assertEquals(listOf(3, 3), (0..1).map { HomeModel.lessonNo(p, 20, pastEnd = it, focus = listOf(25, 3, 3)) }) // unknown and repeated ids ignored
+    }
+
+    @Test fun pastTheEndWithNoFocusTheLessonsStartAgainAtOne() {
+        val p = plan(emptySet(), last = 20)
+        assertEquals(listOf(1, 2, 20, 1), listOf(0, 1, 19, 20).map { HomeModel.lessonNo(p, 20, pastEnd = it) })
+    }
+
+    @Test fun lessonsDoneSinceTheLastOneCountTheRound() {
+        val logs = listOf(
+            log(D.minusDays(6), setOf("LESSON"), lessonId = 19),
+            log(D.minusDays(5), setOf("LESSON"), lessonId = 20), // the last lesson reached
+            log(D.minusDays(4), setOf("LESSON"), lessonId = 2),
+            log(D.minusDays(3), setOf("TALK"), lessonId = 0),
+            log(D.minusDays(2), setOf("LESSON"), lessonId = 5),
+            log(D.minusDays(1), setOf("TALK")),                  // no makeup today
+            log(D, setOf("LESSON"), lessonId = 9),               // today: not counted
+        )
+        assertEquals(2, HomeModel.lessonsPastEnd(logs, D, 20))
+        assertEquals(0, HomeModel.lessonsPastEnd(logs.take(1), D, 20))
+        val p = DayPlan.build(HomeModel.dayInput(D, D.minusDays(30), logs.dropLast(1), ReminderTimes()))
+        assertEquals(9, HomeModel.lessonOfDay(p, logs.dropLast(1), D, 20, listOf(2, 5, 9)))
+        assertEquals(9, HomeModel.lessonOfDay(p, logs, D, 20, listOf(2, 5, 9))) // once taken today, it stays
     }
 
     // the day built from the stored days
