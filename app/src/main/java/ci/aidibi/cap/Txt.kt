@@ -46,6 +46,57 @@ object Txt {
     const val HINT_TELL = "دقيقتان عن يومك، ثم النسخة الصحيحة"
     const val HINT_REVIEW = "القوالب التي حان وقت مراجعتها"
 
+    // Practice screens (lesson, Mon jour)
+    const val BACK = "رجوع"
+    const val LISTEN = "استمع"
+    const val SLOW = "ببطء"
+    const val HOLD_TO_TALK = "اضغط مطوّلاً وتحدّث"
+    const val RECORDING = "أسمعك… اترك الزر حين تنتهي"
+    const val NOT_HEARD = "لم أسمع شيئاً، أعد المحاولة"
+    const val HEARING = "لحظة، أكتب ما سمعتُه…"
+    const val HEARD_YOU = "سمعتُك تقول:"
+    const val OFFLINE = "لا يوجد اتصال، جرّب لاحقاً"
+    const val RESEND = "أعد الإرسال"
+    const val MIC_DENIED = "اسمح للتطبيق باستعمال الميكروفون"
+    const val UNEXPECTED = "حدث خطأ غير متوقَّع، أعد المحاولة."
+
+    // Lesson (artboard 2)
+    const val TEMPLATE = "القالب"
+    const val LISTEN_TEMPLATE = "استمع إلى القالب"
+    const val LISTEN_EXAMPLE = "استمع إلى المثال"
+    const val FROM_WORK = "من عملك"
+    const val WATCH_OUT = "انتبه"
+    const val WRONG = "خطأ"
+    const val RIGHT = "صح"
+    const val TRY_VOICE = "جرّب بصوتك"
+    const val GOT_IT_NEXT = "فهمت · التالي"
+    const val TRY_FIRST = "جرّب الجملة بصوتك أولاً."
+    const val TRY_COUNTED = "حُسبت محاولتك. قارنها بنفسك بالجملة النموذجية."
+    const val GEMINI_TO_HEAR = "أضف مفتاح Gemini من الإعدادات لترى ما سمعتُه."
+    const val MODEL_SENTENCE = "الجملة النموذجية:"
+    const val LISTEN_MODEL = "استمع إلى الجملة النموذجية"
+
+    // Mon jour
+    const val YESTERDAY_BETTER = "النسخة الأفضل من قصة الأمس"
+    const val REPEAT = "ردّد"
+    const val REPEATED = "ردّدتَها"
+    const val DAY_QUESTION = "ماذا ينتظرك اليوم؟"
+    const val DAY_HINT_VOICE = "قلها بالعربية بصوتك، أو اكتبها."
+    const val DAY_HINT_TYPE = "اكتب بالعربية ما ينتظرك اليوم."
+    const val DAY_EXAMPLE = "مثلاً: اجتماع مع مكتب الرقابة حول الكميات"
+    const val DAY_EMPTY = "قل أو اكتب ما ينتظرك اليوم أولاً."
+    const val PREPARE = "حضّر جملي"
+    const val PREPARING = "Claude يحضّر جملك…"
+    const val ADD_CLAUDE_KEY = "أضف مفتاح Claude من الإعدادات"
+    const val YOUR_PHRASES = "جملك لليوم"
+    const val MJ_GOAL = "استمع إلى ثلاث جمل على الأقل وردّد كلاً منها."
+
+    /** «الدرس 1 من 20» */
+    fun lessonOf(n: Int, of: Int): String = "الدرس $n من $of"
+
+    /** How far Mon jour is: phrases heard and repeated, out of the three needed. */
+    fun monJourCount(heard: Int, repeated: Int): String = "سمعتَ $heard من 3 · ردّدتَ $repeated من 3"
+
     // Gemini errors
     const val GEMINI_BAD_KEY = "مفتاح Gemini غير صالح. غيّره من الإعدادات."
     const val GEMINI_NO_PERMISSION = "مفتاح Gemini مرفوض أو لا يملك الصلاحية. تحقّق منه في الإعدادات."

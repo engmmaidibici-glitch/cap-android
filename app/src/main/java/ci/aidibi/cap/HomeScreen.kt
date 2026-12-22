@@ -24,8 +24,8 @@ class HomeScreen(
     private val db: Db,
     private val bundle: ContentBundle,
     private val onSettings: () -> Unit,
-    /** «ابدأ» on the step to do now. */
-    private val onStart: (Step) -> Unit,
+    /** «ابدأ» on the step to do now, with the number of the lesson to take (kept within the lessons that exist). */
+    private val onStart: (Step, Int) -> Unit,
     /** «استعملتُها» on the mission card. */
     private val onMissionUsed: (Chunk) -> Unit,
     /** The speaker: says the French aloud. */
@@ -52,7 +52,7 @@ class HomeScreen(
         page.addView(header(now), lp(MATCH, WRAP))
         page.addView(heroCard(hero), lp(MATCH, WRAP, t = dp(12)))
         page.addView(ctx.label(Txt.TODAY_PLAN, 13f, pal.quiet, 700), lp(MATCH, WRAP, t = dp(12)))
-        page.addView(timeline(plan, lesson, missionChunk(lessonNo)), lp(MATCH, WRAP, t = dp(12)))
+        page.addView(timeline(plan, lesson, lessonNo, missionChunk(lessonNo, today)), lp(MATCH, WRAP, t = dp(12)))
         return page
     }
 
@@ -60,10 +60,16 @@ class HomeScreen(
     private fun takenToday(logs: List<DayLog>, today: LocalDate): Int =
         logs.firstOrNull { it.date == today && StepKind.LESSON.name in it.doneSteps }?.lessonId ?: 0
 
-    /** Until Task 9's Mission.pick: the first full sentence of today's lesson (a template with «…» is not one). */
-    private fun missionChunk(lessonNo: Int): Chunk? {
-        val ofLesson = bundle.chunks.filter { it.lessonId == lessonNo }
-        return ofLesson.firstOrNull { "…" !in it.fr } ?: ofLesson.firstOrNull()
+    /**
+     * Today's mission: the one already given today, else [Mission.pick] from the shipped chunks (written and
+     * reviewed in advance), saved at once so that it does not change during the day.
+     */
+    private fun missionChunk(lessonNo: Int, today: LocalDate): Chunk? {
+        if (bundle.chunks.isEmpty()) return null
+        db.missionFor(today)?.let { id -> bundle.chunks.firstOrNull { it.id == id }?.let { return it } }
+        val c = Mission.pick(lessonNo, bundle.chunks, db.usedMissionIds(), today)
+        db.saveMission(today, c.id)
+        return c
     }
 
     // header: date and greeting on the right, Cap and the gear on the left
@@ -134,14 +140,14 @@ class HomeScreen(
 
     // «مسار اليوم»
 
-    private fun timeline(plan: Plan, lesson: Lesson?, mission: Chunk?): View {
+    private fun timeline(plan: Plan, lesson: Lesson?, lessonNo: Int, mission: Chunk?): View {
         val col = ctx.column().apply { clipChildren = false }
         val whens = HomeModel.whens(plan.steps)
         plan.steps.forEachIndexed { i, s ->
             val row = when {
                 s.state == StepState.DONE -> doneRow(s, lesson, whens[i])
                 s.kind == StepKind.MISSION -> missionRow(whens[i], mission)
-                s.state == StepState.NOW -> nowRow(s, lesson, whens[i])
+                s.state == StepState.NOW -> nowRow(s, lesson, lessonNo, whens[i])
                 else -> laterRow(s, lesson, whens[i])
             }
             val below = when {
@@ -197,7 +203,7 @@ class HomeScreen(
         return stepRow(dot, dotLp(), body)
     }
 
-    private fun nowRow(s: Step, lesson: Lesson?, whenText: String): View {
+    private fun nowRow(s: Step, lesson: Lesson?, lessonNo: Int, whenText: String): View {
         // A 24 dp dot with a 5 dp soft ring around it, drawn past the row's edges by negative margins.
         val ring = LayerDrawable(arrayOf<Drawable>(circle(pal.accentSoft), circle(pal.accent))).apply { setLayerInset(1, dp(5), dp(5), dp(5), dp(5)) }
         val dot = View(ctx).apply { background = ring }
@@ -214,7 +220,7 @@ class HomeScreen(
         texts.addView(ctx.label(HomeModel.stepLabel(s, lesson), 15f, pal.ink, 700, 2), lp(MATCH, WRAP))
         texts.addView(ctx.label(HomeModel.stepHint(s.kind), 13f, pal.quiet, 400, 2), lp(MATCH, WRAP, t = dp(2)))
         c.addView(texts, lp(0, WRAP, 1f))
-        c.addView(ctx.pill(Txt.START, pal.accent, pal.onAccent).apply { setOnClickListener { onStart(s) } }, lp(WRAP, dp(44), l = dp(12)))
+        c.addView(ctx.pill(Txt.START, pal.accent, pal.onAccent).apply { setOnClickListener { onStart(s, lessonNo) } }, lp(WRAP, dp(44), l = dp(12)))
         body.addView(c, lp(MATCH, WRAP, t = dp(6)))
         return stepRow(dot, dotLp, body)
     }

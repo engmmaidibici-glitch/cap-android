@@ -1,6 +1,7 @@
 package ci.aidibi.cap
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -8,6 +9,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
+import java.time.LocalDate
 
 /**
  * The app's shell: one tab's page above a bottom bar of four tabs (اليوم، تحدّث، المفردات، التقدّم; the
@@ -91,7 +93,7 @@ class MainActivity : Activity() {
     private fun render() {
         content.removeAllViews()
         val page = when (tab) {
-            0 -> HomeScreen(this, pal, db, bundle, ::openSettings, { soon() }, { soon() }, ::speak).build()
+            0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed, ::speak).build()
             1 -> placeholder(Txt.TAB_TALK)
             2 -> placeholder(Txt.TAB_WORDS)
             else -> placeholder(Txt.TAB_PROGRESS)
@@ -136,6 +138,25 @@ class MainActivity : Activity() {
         setPadding(dp(16), dp(20), dp(16), dp(10))
         addView(label(title, 24f, pal.ink, 700), lp(MATCH, WRAP))
         addView(label(Txt.SOON, 15f, pal.quiet, 500), lp(MATCH, WRAP, t = dp(12)))
+    }
+
+    /** «ابدأ»: the lesson and Mon jour have their screens; the other steps come with Tasks 10 and 11. */
+    private fun start(s: Step, lessonNo: Int) {
+        when (s.kind) {
+            StepKind.LESSON -> startActivity(Intent(this, LessonActivity::class.java).putExtra(LessonActivity.EXTRA_LESSON, lessonNo))
+            StepKind.MON_JOUR -> startActivity(Intent(this, MonJourActivity::class.java))
+            else -> soon()
+        }
+    }
+
+    /** «استعملتُها»: the mission's time of use, and the step done for today. */
+    private fun missionUsed(c: Chunk) {
+        val today = LocalDate.now()
+        db.saveMission(today, c.id) // kept if one was already given today
+        db.markMissionUsed(today, System.currentTimeMillis())
+        val d = db.day(today)
+        db.saveDay(d.copy(missionUsed = true, doneSteps = d.doneSteps + StepKind.MISSION.name))
+        render()
     }
 
     /** Settings arrive in Task 14. */

@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** Bump on every schema change. */
-private const val DB_VERSION = 1
+private const val DB_VERSION = 2
 
 /** What was done on one day. [doneSteps] holds step names such as "LESSON" or "TALK". */
 data class DayLog(
@@ -40,11 +40,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
         db.execSQL("CREATE TABLE missions (date TEXT PRIMARY KEY, chunk_id TEXT NOT NULL, used_ts INTEGER)")
         db.execSQL("CREATE TABLE tests (date TEXT PRIMARY KEY, audio_file TEXT NOT NULL, words INTEGER NOT NULL, seconds INTEGER NOT NULL, pauses INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE teacher (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE raconte (date TEXT PRIMARY KEY, heard_fr TEXT NOT NULL, better_fr TEXT NOT NULL)")
     }
 
     /** No real data exists before v1 is finished, so a new schema starts from empty tables. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        for (t in listOf("cards", "extra_chunks", "days", "sessions", "turns", "points", "missions", "tests", "teacher"))
+        for (t in listOf("cards", "extra_chunks", "days", "sessions", "turns", "points", "missions", "tests", "teacher", "raconte"))
             db.execSQL("DROP TABLE IF EXISTS $t")
         onCreate(db)
     }
@@ -155,6 +156,40 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
             put("unsure", if (unsure) 1 else 0)
         })
     }
+
+    // missions
+    /** The chunk id of the mission given on [date], if one was. */
+    fun missionFor(date: LocalDate): String? =
+        query("SELECT chunk_id FROM missions WHERE date = ?", date.toString()) { it.getString(0) }.firstOrNull()
+
+    /** Keeps the first mission given on [date]: once shown, the day's mission never changes. */
+    fun saveMission(date: LocalDate, chunkId: String) {
+        writableDatabase.insertWithOnConflict("missions", null, ContentValues().apply {
+            put("date", date.toString())
+            put("chunk_id", chunkId)
+        }, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    /** «استعملتُها»: the time he said the day's mission to a real person, epoch milliseconds. */
+    fun markMissionUsed(date: LocalDate, ts: Long) {
+        writableDatabase.update("missions", ContentValues().apply { put("used_ts", ts) }, "date = ?", arrayOf(date.toString()))
+    }
+
+    /** The chunks he has already used as a mission, on any day. */
+    fun usedMissionIds(): Set<String> =
+        query("SELECT DISTINCT chunk_id FROM missions WHERE used_ts IS NOT NULL") { it.getString(0) }.toSet()
+
+    // raconte
+    /** The evening story of [date]: what Gemini heard and Claude's better version, read by the next morning's Mon jour. */
+    fun saveRaconte(date: LocalDate, heardFr: String, betterFr: String) = replace("raconte", ContentValues().apply {
+        put("date", date.toString())
+        put("heard_fr", heardFr)
+        put("better_fr", betterFr)
+    })
+
+    /** (heardFr, betterFr) of [date], or null when he told no story that evening. */
+    fun raconteFor(date: LocalDate): Pair<String, String>? =
+        query("SELECT heard_fr, better_fr FROM raconte WHERE date = ?", date.toString()) { it.getString(0) to it.getString(1) }.firstOrNull()
 
     // teacher
     fun teacherJson(): String? = query("SELECT json FROM teacher WHERE id = 1") { it.getString(0) }.firstOrNull()

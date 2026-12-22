@@ -8,7 +8,10 @@ import android.graphics.PorterDuff
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.TypefaceSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -197,6 +200,16 @@ fun Context.iconButton(res: Int, fill: Int, ink: Int, desc: String, box: Int = 4
     isFocusable = true
     addView(icon(res, ink, glyph), LinearLayout.LayoutParams(dp(glyph), dp(glyph)))
     layoutParams = ViewGroup.LayoutParams(dp(box), dp(box))
+}
+
+/** Arabic text whose French words ([LessonText.latinRuns]) are set in Inter, as in artboard 2's «de + le». */
+fun Context.mixed(text: String): CharSequence {
+    val runs = LessonText.latinRuns(text)
+    if (runs.isEmpty()) return text
+    val s = SpannableString(text)
+    val inter = Fonts.inter(this)
+    for (r in runs) s.setSpan(TypefaceSpan(inter), r.first, r.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    return s
 }
 
 /** A track with a fill from the start side: the share of the day's goal. */

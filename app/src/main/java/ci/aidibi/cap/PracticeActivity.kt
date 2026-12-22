@@ -1,0 +1,460 @@
+package ci.aidibi.cap
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Bundle
+import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
+import android.text.style.TypefaceSpan
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/**
+ * What the practice screens share (the lesson and Mon jour; later ones can reuse it): a header with «رجوع»,
+ * a scrolling page and a bottom bar; hold-to-talk recording on its own audio thread; the French voice;
+ * Gemini's ears off the main thread; and the active-time clock (R31), added to the day's practice when the
+ * screen is left. Network answers that come after the screen is gone are dropped.
+ */
+abstract class PracticeActivity : Activity() {
+    protected lateinit var pal: Pal
+    protected lateinit var db: Db
+    protected val bundle: ContentBundle by lazy { Content.fromAssets(this) }
+
+    /** Ears and voice; null when there is no Gemini key (the phone's French voice then speaks). */
+    protected var gemini: Gemini? = null
+    private lateinit var voice: Voice
+    private val recorder = Recorder()
+    private val audio: ExecutorService = Executors.newSingleThreadExecutor() // Recorder: start and stop on one thread
+    protected val work: ExecutorService = Executors.newCachedThreadPool()   // network
+
+    private val clock = ActiveClock()
+    private var countedSec = 0 // seconds of [clock] already added to the day
+    private var playing = false
+    private var holder: View? = null // the button held down to record now
+    private var holderLook: ((Boolean) -> Unit)? = null
+    private var onRecorded: ((ShortArray) -> Unit)? = null
+    private var page: View? = null
+
+    /** When the screen was opened: its practice counts for that date, even after midnight. */
+    protected lateinit var started: LocalDateTime
+    protected val day: LocalDate get() = DayPlan.sessionDay(started)
+
+    /** False once the screen is closing: late answers must not touch it. */
+    protected val alive: Boolean get() = !isFinishing && !isDestroyed
+
+    /** Body text between ink and quiet ink (#3E4658 on the light artboards). */
+    protected val body: Int get() = alpha(pal.ink, 217)
+
+    /** A short line for the whole screen (mic refused, nothing heard), shown in its bottom bar. */
+    protected abstract fun notice(text: String, color: Int)
+
+    override fun onCreate(b: Bundle?) {
+        applyLook()
+        super.onCreate(b)
+        pal = Pal(this)
+        db = Db(this)
+        started = b?.getString(STARTED)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() } ?: LocalDateTime.now()
+        gemini = Prefs.gemini(this)
+        voice = Voice(this, gemini)
+        paintBars(pal)
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString(STARTED, started.toString())
+    }
+
+    override fun onPause() {
+        super.onPause()
+        cancelRecording()
+        voice.stop()
+        soundEnded()
+        addPractice()
+        gemini?.let { Prefs.saveModels(this, it) }
+    }
+
+    override fun onDestroy() {
+        cancelRecording()
+        voice.release()
+        audio.shutdown()
+        work.shutdown()
+        db.close()
+        super.onDestroy()
+    }
+
+    /** Every touch counts as practice for the next minute. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) clock.tap(now())
+        return super.dispatchTouchEvent(ev)
+    }
+
+    /** For what touches do not reach: typing on the keyboard. */
+    protected fun tapped() = clock.tap(now())
+
+    override fun onConfigurationChanged(c: Configuration) {
+        super.onConfigurationChanged(c)
+        page?.let { it.layoutParams = pageParams() }
+    }
+
+    private fun now() = SystemClock.elapsedRealtime()
+
+    // the day's log
+
+    /** Adds the active seconds not counted yet to the day's practice. */
+    private fun addPractice() {
+        val total = clock.seconds(now())
+        val add = total - countedSec
+        if (add <= 0) return
+        countedSec = total
+        val d = db.day(day)
+        db.saveDay(d.copy(practiceSec = d.practiceSec + add))
+    }
+
+    /** Marks [step] done for the day with the practice so far ([lessonId]: the lesson taken), then goes home. */
+    protected fun complete(step: StepKind, lessonId: Int? = null) {
+        voice.stop()
+        soundEnded()
+        val total = clock.seconds(now())
+        val add = maxOf(0, total - countedSec)
+        countedSec = total
+        val d = db.day(day)
+        db.saveDay(d.copy(practiceSec = d.practiceSec + add, doneSteps = d.doneSteps + step.name, lessonId = lessonId ?: d.lessonId))
+        finish()
+    }
+
+    // sound
+
+    /** Says [fr] aloud; the clock counts while it plays. Nothing while he records. */
+    protected fun speak(fr: String, speed: Float = 1f) {
+        if (holder != null) return
+        if (!playing) {
+            playing = true
+            clock.startAudio(now())
+        }
+        voice.say(fr, speed) {
+            soundEnded()
+            gemini?.let { Prefs.saveModels(this, it) }
+        }
+    }
+
+    private fun soundEnded() {
+        if (!playing) return
+        playing = false
+        clock.stopAudio(now())
+    }
+
+    /**
+     * Hold [button] to record, release to stop. [look] shows the state (true while recording), and [done] gets
+     * the samples on the main thread. One recording at a time. Without the microphone permission, it is asked
+     * for; refused, the screen says so and the rest keeps working.
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    protected fun holdToRecord(button: View, look: (Boolean) -> Unit, done: (ShortArray) -> Unit) {
+        button.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> if (holder == null) {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        startRecording(v, look, done)
+                    } else {
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (holder === v) stopRecording()
+                    if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
+                }
+            }
+            true
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_MIC) return
+        val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        if (ok) notice(Txt.HOLD_TO_TALK, pal.quiet) else notice(Txt.MIC_DENIED, pal.red)
+    }
+
+    private fun startRecording(v: View, look: (Boolean) -> Unit, done: (ShortArray) -> Unit) {
+        voice.stop() // never record the app's own voice
+        soundEnded()
+        holder = v
+        holderLook = look
+        onRecorded = done
+        clock.startAudio(now())
+        look(true)
+        onAudio { recorder.start() }
+    }
+
+    private fun stopRecording() {
+        val done = onRecorded
+        endRecording()
+        onAudio {
+            val pcm = recorder.stop()
+            runOnUiThread { if (alive) done?.invoke(pcm) }
+        }
+    }
+
+    /** Drops a recording in progress, as when the screen is paused. */
+    private fun cancelRecording() {
+        if (holder == null) return
+        endRecording()
+        onAudio { recorder.stop() }
+    }
+
+    private fun endRecording() {
+        clock.stopAudio(now())
+        val look = holderLook
+        holder = null
+        holderLook = null
+        onRecorded = null
+        look?.invoke(false)
+    }
+
+    private fun onAudio(block: () -> Unit) {
+        if (!audio.isShutdown) audio.execute { block() }
+    }
+
+    // Gemini's ears
+
+    /**
+     * Sends a usable recording to Gemini off the main thread and shows the answer in [slot]: a waiting line,
+     * then «سمعتُك تقول:» (when [bubble]) and [onHeard]; or the Arabic error with «أعد الإرسال», which sends the
+     * same recording again, so nothing he said is lost on a weak network. [after] runs once the slot changed.
+     * Without a Gemini key the slot stays hidden. Arabic or broken answers are shown as they are, never thrown.
+     */
+    protected fun hear(slot: LinearLayout, pcm: ShortArray, bubble: Boolean = true, after: () -> Unit = {}, onHeard: (Heard) -> Unit = {}) {
+        val g = gemini
+        if (g == null || work.isShutdown) {
+            slot.visibility = View.GONE
+            return
+        }
+        val token = Any()
+        slot.tag = token // the newest recording sent from this slot wins
+        slot.removeAllViews()
+        slot.visibility = View.VISIBLE
+        slot.addView(label(Txt.HEARING, 13f, pal.quiet, 600, 2), lp(MATCH, WRAP))
+        work.execute {
+            var heard: Heard? = null
+            var error: String? = null
+            try {
+                heard = g.listen(Wav.wrap(pcm))
+            } catch (e: Offline) {
+                error = Txt.OFFLINE
+            } catch (e: ApiError) {
+                error = e.userMessageAr
+            } catch (e: Exception) {
+                error = Txt.UNEXPECTED
+            }
+            runOnUiThread {
+                if (!alive || slot.tag !== token) return@runOnUiThread
+                Prefs.saveModels(this, g)
+                slot.removeAllViews()
+                val h = heard
+                when {
+                    h == null -> slot.addView(problem(error ?: Txt.UNEXPECTED) { hear(slot, pcm, bubble, after, onHeard) }, lp(MATCH, WRAP))
+                    h.text.isBlank() -> slot.addView(label(Txt.NOT_HEARD, 13f, pal.orangeInk, 600, 2), lp(MATCH, WRAP))
+                    else -> {
+                        if (bubble) slot.addView(heardBubble(h), lp(MATCH, WRAP, l = dp(32))) else slot.visibility = View.GONE
+                        onHeard(h)
+                    }
+                }
+                after()
+            }
+        }
+    }
+
+    /** His bubble of artboard 3: on the left, accent soft, «سمعتُك تقول:», the words with unclear ones in orange. */
+    private fun heardBubble(h: Heard): View {
+        val r = dp(18).toFloat()
+        val small = dp(4).toFloat()
+        val c = column().apply {
+            background = GradientDrawable().apply {
+                setColor(pal.accentSoft)
+                cornerRadii = floatArrayOf(small, small, r, r, r, r, r, r) // top-left, top-right, bottom-right, bottom-left
+            }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        c.addView(label(Txt.HEARD_YOU, 12f, pal.accent, 700), lp(MATCH, WRAP))
+        val words = if (h.lang == "ar") {
+            label(h.text, 15f, pal.ink, 500, 12).apply { setLineHeight(sp(22f)) }
+        } else {
+            fr(marked(h.text, h.unclear), 15f, pal.ink, 500).apply {
+                setLineHeight(sp(22f))
+                textAlignment = View.TEXT_ALIGNMENT_TEXT_START
+            }
+        }
+        c.addView(words, lp(MATCH, WRAP, t = dp(8)))
+        return c
+    }
+
+    private fun marked(text: String, unclear: List<String>): CharSequence {
+        val s = SpannableString(text)
+        val lower = text.lowercase()
+        for (w in unclear.map { it.trim().lowercase() }.filter { it.isNotEmpty() }) {
+            var at = lower.indexOf(w)
+            while (at >= 0) {
+                s.setSpan(BackgroundColorSpan(alpha(pal.orange, 70)), at, at + w.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                at = lower.indexOf(w, at + w.length)
+            }
+        }
+        return s
+    }
+
+    /** An Arabic error with «أعد الإرسال». */
+    private fun problem(text: String, retry: () -> Unit): View {
+        val r = row()
+        r.addView(label(text, 13f, pal.red, 600, 4), lp(0, WRAP, 1f))
+        r.addView(mini(Txt.RESEND).apply { setOnClickListener { retry() } }, lp(WRAP, WRAP, l = dp(8)))
+        return r
+    }
+
+    // building blocks
+
+    /** Header, the scrolling [content] and the [bar] at the bottom; on a wide screen the page stays 640 dp wide. */
+    protected fun scaffold(header: View, content: View, bar: View): ScrollView {
+        val root = column().apply {
+            setBackgroundColor(pal.bg)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        root.addView(header, lp(MATCH, WRAP))
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        page = content
+        scroll.addView(content, pageParams())
+        root.addView(scroll, lp(MATCH, 0, 1f))
+        root.addView(bar, lp(MATCH, WRAP))
+        setContentView(root)
+        return scroll
+    }
+
+    private fun pageParams(): FrameLayout.LayoutParams {
+        val wide = resources.displayMetrics.widthPixels > dp(680)
+        return FrameLayout.LayoutParams(if (wide) dp(640) else MATCH, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL)
+    }
+
+    /**
+     * The white header of artboard 2: «رجوع», the title and a quiet line under it, then a 4 dp bar of
+     * [progress] (0..1) when given. Returns the header and the bar's fill, to move it later.
+     */
+    protected fun header(title: String, sub: String, progress: Float?): Pair<View, View?> {
+        val box = column().apply { setBackgroundColor(pal.card) }
+        val r = row().apply { setPadding(dp(10), 0, dp(10), 0) }
+        r.addView(iconButton(R.drawable.ic_chevron, 0, pal.ink, Txt.BACK, glyph = 22).apply { setOnClickListener { finish() } }, lp(dp(44), dp(44)))
+        val t = column()
+        t.addView(label(title, 16f, pal.ink, 700), lp(MATCH, WRAP))
+        t.addView(label(sub, 12f, pal.quiet, 600), lp(MATCH, WRAP, t = dp(2)))
+        r.addView(t, lp(0, WRAP, 1f, l = dp(8)))
+        box.addView(r, lp(MATCH, dp(64)))
+        var fill: View? = null
+        if (progress != null) {
+            val bar = LinearLayout(this).apply {
+                setBackgroundColor(pal.accentSoft)
+                weightSum = 1f
+            }
+            fill = View(this).apply { setBackgroundColor(pal.accent) }
+            bar.addView(fill, LinearLayout.LayoutParams(0, dp(4), progress.coerceIn(0f, 1f)))
+            box.addView(bar, lp(MATCH, dp(4)))
+        }
+        box.addView(View(this).apply { setBackgroundColor(pal.line) }, lp(MATCH, dp(1)))
+        return box to fill
+    }
+
+    protected fun setProgress(fill: View?, share: Float) {
+        if (fill == null) return
+        val p = fill.layoutParams as? LinearLayout.LayoutParams ?: return
+        p.weight = share.coerceIn(0f, 1f)
+        fill.layoutParams = p
+    }
+
+    /** The white bottom bar with a line above it. */
+    protected fun bottomBar(): LinearLayout = column().apply {
+        setBackgroundColor(pal.card)
+        setPadding(dp(16), dp(14), dp(16), dp(18))
+    }
+
+    protected fun withTopLine(bar: View): View = column().apply {
+        addView(View(context).apply { setBackgroundColor(pal.line) }, lp(MATCH, dp(1)))
+        addView(bar, lp(MATCH, WRAP))
+    }
+
+    /** The round mic of artboard 2: [size] dp with a [halo] dp soft ring; red while recording (see [micLook]). */
+    protected fun micButton(desc: String, size: Int = 56, halo: Int = 6): LinearLayout = LinearLayout(this).apply {
+        gravity = Gravity.CENTER
+        contentDescription = desc
+        isClickable = true
+        isFocusable = true
+        addView(icon(R.drawable.ic_mic, 0xFFFFFFFF.toInt(), 24), lp(dp(24), dp(24)))
+        tag = halo
+        background = ringed(pal.accent, pal.accentSoft, dp(halo))
+        layoutParams = LinearLayout.LayoutParams(dp(size + 2 * halo), dp(size + 2 * halo))
+    }
+
+    protected fun micLook(mic: View, on: Boolean) {
+        val inset = dp(mic.tag as? Int ?: 6)
+        mic.background = if (on) ringed(pal.redFill, pal.redSoft, inset) else ringed(pal.accent, pal.accentSoft, inset)
+    }
+
+    private fun ringed(fill: Int, ring: Int, inset: Int): Drawable =
+        LayerDrawable(arrayOf<Drawable>(circle(ring), circle(fill))).apply { setLayerInset(1, inset, inset, inset, inset) }
+
+    /** The small outlined button of artboard 3 («استمع», «ببطء 0.7×»): 36 dp high, 10 dp corners. */
+    protected fun mini(text: CharSequence, iconRes: Int = 0, ink: Int = pal.accent): LinearLayout = row().apply {
+        gravity = Gravity.CENTER
+        minimumHeight = dp(36)
+        setPadding(dp(10), 0, dp(10), 0)
+        val r = dp(10).toFloat()
+        background = RippleDrawable(ColorStateList.valueOf(alpha(ink, 60)), shape(pal.card, r, pal.line, dp(1)), shape(0xFFFFFFFF.toInt(), r))
+        isClickable = true
+        isFocusable = true
+        contentDescription = text
+        if (iconRes != 0) addView(icon(iconRes, ink, 16), lp(dp(16), dp(16), r = dp(6)))
+        addView(label(text, 12f, ink, 700), lp(WRAP, WRAP))
+    }
+
+    /** «ببطء 0.7×» with the number in Inter. */
+    protected fun slowText(): CharSequence {
+        val num = "0.7×"
+        val s = SpannableString(Txt.SLOW + " " + num)
+        s.setSpan(TypefaceSpan(Fonts.inter(this)), s.length - num.length, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return s
+    }
+
+    /** The outlined full-width button of artboard 2 («فهمت · التالي»), dimmed until [ready]. */
+    protected fun outlined(text: String): TextView = label(text, 15f, pal.accent, 700).apply {
+        gravity = Gravity.CENTER
+        textAlignment = View.TEXT_ALIGNMENT_CENTER
+        minHeight = dp(48)
+        val r = dp(14).toFloat()
+        background = RippleDrawable(ColorStateList.valueOf(alpha(pal.accent, 60)), shape(pal.card, r, pal.line, dp(1)), shape(0xFFFFFFFF.toInt(), r))
+        isClickable = true
+        isFocusable = true
+    }
+
+    protected fun ready(button: View, on: Boolean) {
+        button.alpha = if (on) 1f else 0.45f
+    }
+
+    companion object {
+        private const val STARTED = "started"
+        private const val REQ_MIC = 7
+    }
+}
