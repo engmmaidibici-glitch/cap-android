@@ -1,0 +1,166 @@
+package ci.aidibi.cap
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import java.time.LocalDate
+
+/** Bump on every schema change. */
+private const val DB_VERSION = 1
+
+/** What was done on one day. [doneSteps] holds step names such as "LESSON" or "TALK". */
+data class DayLog(
+    val date: LocalDate,
+    val practiceSec: Int = 0,
+    val spokenSec: Int = 0,
+    val words: Int = 0,
+    val pauses: Int = 0,
+    val doneSteps: Set<String> = emptySet(),
+    val lessonId: Int = 0,
+    val missionUsed: Boolean = false,
+) {
+    val talkDone: Boolean get() = "TALK" in doneSteps
+}
+
+/**
+ * The app's only database. Dates are ISO text, lists are comma-separated text, and the
+ * started, ended and used_ts columns are epoch milliseconds.
+ */
+class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null, DB_VERSION) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE cards (chunk_id TEXT PRIMARY KEY, box INTEGER NOT NULL, due TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE extra_chunks (id TEXT PRIMARY KEY, fr TEXT NOT NULL, ar TEXT NOT NULL, source TEXT NOT NULL, lesson_id INTEGER)")
+        db.execSQL("CREATE TABLE days (date TEXT PRIMARY KEY, practice_sec INTEGER NOT NULL DEFAULT 0, spoken_sec INTEGER NOT NULL DEFAULT 0, words INTEGER NOT NULL DEFAULT 0, pauses INTEGER NOT NULL DEFAULT 0, done_steps TEXT NOT NULL DEFAULT '', lesson_id INTEGER NOT NULL DEFAULT 0, makeup_done INTEGER NOT NULL DEFAULT 0, mission_used INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, kind TEXT NOT NULL, scenario_id TEXT, started INTEGER NOT NULL, ended INTEGER)")
+        db.execSQL("CREATE TABLE turns (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, from_me INTEGER NOT NULL, fr TEXT NOT NULL, ar TEXT NOT NULL, audio_file TEXT, unclear TEXT NOT NULL DEFAULT '')")
+        db.execSQL("CREATE TABLE points (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, said_fr TEXT NOT NULL, better_fr TEXT NOT NULL, why_ar TEXT NOT NULL, unsure INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE missions (date TEXT PRIMARY KEY, chunk_id TEXT NOT NULL, used_ts INTEGER)")
+        db.execSQL("CREATE TABLE tests (date TEXT PRIMARY KEY, audio_file TEXT NOT NULL, words INTEGER NOT NULL, seconds INTEGER NOT NULL, pauses INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE teacher (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL)")
+    }
+
+    /** No real data exists before v1 is finished, so a new schema starts from empty tables. */
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        for (t in listOf("cards", "extra_chunks", "days", "sessions", "turns", "points", "missions", "tests", "teacher"))
+            db.execSQL("DROP TABLE IF EXISTS $t")
+        onCreate(db)
+    }
+
+    private fun <T> query(sql: String, vararg args: String, row: (Cursor) -> T): List<T> =
+        readableDatabase.rawQuery(sql, args).use { c ->
+            val out = ArrayList<T>()
+            while (c.moveToNext()) out.add(row(c))
+            out
+        }
+
+    private fun replace(table: String, v: ContentValues) {
+        writableDatabase.insertWithOnConflict(table, null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    // days
+    private val dayCols = "date, practice_sec, spoken_sec, words, pauses, done_steps, lesson_id, mission_used"
+
+    private fun readDay(c: Cursor) = DayLog(
+        date = LocalDate.parse(c.getString(0)),
+        practiceSec = c.getInt(1),
+        spokenSec = c.getInt(2),
+        words = c.getInt(3),
+        pauses = c.getInt(4),
+        doneSteps = c.getString(5).split(",").filter { it.isNotEmpty() }.toSet(),
+        lessonId = c.getInt(6),
+        missionUsed = c.getInt(7) != 0,
+    )
+
+    fun day(date: LocalDate): DayLog =
+        query("SELECT $dayCols FROM days WHERE date = ?", date.toString()) { readDay(it) }.firstOrNull() ?: DayLog(date)
+
+    /** The stored days from [from] to [to], both included, oldest first. */
+    fun days(from: LocalDate, to: LocalDate): List<DayLog> =
+        query("SELECT $dayCols FROM days WHERE date BETWEEN ? AND ? ORDER BY date", from.toString(), to.toString()) { readDay(it) }
+
+    fun saveDay(d: DayLog) {
+        val v = ContentValues().apply {
+            put("date", d.date.toString())
+            put("practice_sec", d.practiceSec)
+            put("spoken_sec", d.spokenSec)
+            put("words", d.words)
+            put("pauses", d.pauses)
+            put("done_steps", d.doneSteps.joinToString(","))
+            put("lesson_id", d.lessonId)
+            put("mission_used", if (d.missionUsed) 1 else 0)
+        }
+        // Updated in place, so that makeup_done, which DayLog does not carry, is kept.
+        if (writableDatabase.update("days", v, "date = ?", arrayOf(d.date.toString())) == 0) writableDatabase.insert("days", null, v)
+    }
+
+    // cards
+    fun cards(): List<Card> =
+        query("SELECT chunk_id, box, due FROM cards") { Card(it.getString(0), it.getInt(1), LocalDate.parse(it.getString(2))) }
+
+    fun saveCard(c: Card) = replace("cards", ContentValues().apply {
+        put("chunk_id", c.chunkId)
+        put("box", c.box)
+        put("due", c.due.toString())
+    })
+
+    // chunks
+    /** The shipped chunks, then those learnt from sessions. A shipped chunk wins over a learnt one with the same id. */
+    fun allChunks(b: ContentBundle): List<Chunk> {
+        val shipped = b.chunks.map { it.id }.toSet()
+        val extra = query("SELECT id, fr, ar, source, lesson_id FROM extra_chunks ORDER BY rowid") {
+            Chunk(it.getString(0), it.getString(1), it.getString(2), Source.valueOf(it.getString(3)), if (it.isNull(4)) null else it.getInt(4))
+        }
+        return b.chunks + extra.filter { it.id !in shipped }
+    }
+
+    fun addChunk(c: Chunk) = replace("extra_chunks", ContentValues().apply {
+        put("id", c.id)
+        put("fr", c.fr)
+        put("ar", c.ar)
+        put("source", c.source.name)
+        put("lesson_id", c.lessonId)
+    })
+
+    // sessions
+    /** Starts a session counted for [date] and returns its id. */
+    fun newSession(kind: String, scenarioId: String?, date: LocalDate): Long =
+        writableDatabase.insertOrThrow("sessions", null, ContentValues().apply {
+            put("date", date.toString())
+            put("kind", kind)
+            put("scenario_id", scenarioId)
+            put("started", System.currentTimeMillis())
+        })
+
+    fun addTurn(sessionId: Long, fromMe: Boolean, fr: String, ar: String, audioFile: String?, unclear: List<String>) {
+        writableDatabase.insert("turns", null, ContentValues().apply {
+            put("session_id", sessionId)
+            put("from_me", if (fromMe) 1 else 0)
+            put("fr", fr)
+            put("ar", ar)
+            put("audio_file", audioFile)
+            // A comma inside an item would split it in two.
+            put("unclear", unclear.joinToString(",") { it.replace(',', ' ') })
+        })
+    }
+
+    fun addPoint(sessionId: Long, saidFr: String, betterFr: String, whyAr: String, unsure: Boolean) {
+        writableDatabase.insert("points", null, ContentValues().apply {
+            put("session_id", sessionId)
+            put("said_fr", saidFr)
+            put("better_fr", betterFr)
+            put("why_ar", whyAr)
+            put("unsure", if (unsure) 1 else 0)
+        })
+    }
+
+    // teacher
+    fun teacherJson(): String? = query("SELECT json FROM teacher WHERE id = 1") { it.getString(0) }.firstOrNull()
+
+    fun saveTeacherJson(s: String) = replace("teacher", ContentValues().apply {
+        put("id", 1)
+        put("json", s)
+    })
+}
