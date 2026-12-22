@@ -49,23 +49,23 @@ object ReminderLogic {
     }
 }
 
-/** The widget's ring: nothing done yet (red), on the way (accent), the day's target met (green). */
-enum class Ring { NONE, GOING, MET }
+/** The widget's ring: not talked today (red), talked but under the target (accent), both done (green). */
+enum class Ring { RED, GOING, MET }
 
 /** What the widget says; [note] is empty when there is nothing to add. */
 data class WidgetView(val ring: Ring, val minutes: Int, val title: String, val sub: String, val note: String, val talkButton: Boolean)
 
 /** The widget of artboard «7 · التذكيرات», worked out from the day. Pure, tested on the JVM. */
 object WidgetModel {
-    /** Green needs the conversation too: without it the day still counts as missed. */
+    /** Red until today's conversation, whatever else was practised: without it the day counts as missed. */
     fun build(minutes: Int, talkDone: Boolean, streak: Int, morning: LocalTime): WidgetView {
         val ring = when {
-            talkDone && minutes >= DayPlan.TARGET_MIN -> Ring.MET
-            talkDone || minutes > 0 -> Ring.GOING
-            else -> Ring.NONE
+            !talkDone -> Ring.RED
+            minutes < DayPlan.TARGET_MIN -> Ring.GOING
+            else -> Ring.MET
         }
         val sub = when {
-            talkDone || ring == Ring.MET -> Txt.streak(streak)
+            talkDone -> Txt.streak(streak)
             streak > 0 -> Txt.streakAtRisk(streak)
             else -> Txt.STREAK_START
         }

@@ -41,7 +41,7 @@ class Widget : AppWidgetProvider() {
             val w = WidgetModel.build(today.practiceMin, today.talkDone, today.streak, Prefs.times(ctx).morning)
             val color = ctx.getColor(
                 when (w.ring) {
-                    Ring.NONE -> R.color.w_red
+                    Ring.RED -> R.color.w_red
                     Ring.GOING -> R.color.w_accent
                     Ring.MET -> R.color.w_green
                 },
@@ -93,7 +93,7 @@ class Widget : AppWidgetProvider() {
             line.color = alpha(color, 51)
             canvas.drawOval(oval, line)
             line.color = color
-            // An empty day still shows a short red arc.
+            // No minutes yet still shows a short arc.
             val sweep = if (w.ring == Ring.MET) 360f else maxOf(12f, 360f * w.minutes / DayPlan.TARGET_MIN).coerceAtMost(360f)
             canvas.drawArc(oval, -90f, sweep, false, line)
 

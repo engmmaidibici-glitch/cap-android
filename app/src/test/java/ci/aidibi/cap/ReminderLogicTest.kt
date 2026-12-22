@@ -108,13 +108,18 @@ class ReminderLogicTest {
 
     @Test fun widgetIsRedBeforeHeTalks() {
         assertEquals(
-            WidgetView(Ring.NONE, 0, "لم تتحدّث اليوم بعد", "سلسلة 6 أيام في خطر", "", true),
+            WidgetView(Ring.RED, 0, "لم تتحدّث اليوم بعد", "سلسلة 6 أيام في خطر", "", true),
             widget(0, false),
         )
     }
 
-    @Test fun widgetShowsTheMinutesOnTheWay() {
-        assertEquals(WidgetView(Ring.GOING, 8, "لم تتحدّث اليوم بعد", "سلسلة 6 أيام في خطر", "", true), widget(8, false))
+    @Test fun widgetStaysRedWithTheRealMinutesUntilHeTalks() {
+        for (min in listOf(1, 8)) {
+            assertEquals(WidgetView(Ring.RED, min, "لم تتحدّث اليوم بعد", "سلسلة 6 أيام في خطر", "", true), widget(min, false))
+        }
+    }
+
+    @Test fun widgetShowsTheMinutesOnTheWayAfterTheTalk() {
         assertEquals(WidgetView(Ring.GOING, 12, "تبقّى 18 دقيقة", "السلسلة: 7 أيام", "", false), widget(12, true, 7))
     }
 
@@ -126,7 +131,7 @@ class ReminderLogicTest {
     }
 
     @Test fun minutesWithoutATalkAreNotGreen() {
-        assertEquals(Ring.GOING, widget(31, false).ring)
+        assertEquals(Ring.RED, widget(31, false).ring)
         assertTrue(widget(31, false).talkButton)
     }
 
