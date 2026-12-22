@@ -5,4 +5,14 @@
     <color name="ink">#18202F</color>
     <color name="accent">#2452D6</color>
     <color name="icon_bg">#2452D6</color>
+    <!-- The widget follows the phone's light or dark. -->
+    <color name="w_bg">#FFFFFF</color>
+    <color name="w_ink">#18202F</color>
+    <color name="w_body">#3E4658</color>
+    <color name="w_quiet">#5A6375</color>
+    <color name="w_red">#B42318</color>
+    <color name="w_button">#D92D20</color>
+    <color name="w_accent">#2452D6</color>
+    <color name="w_green">#15803D</color>
+    <color name="w_soft">#E8EEFD</color>
 </resources>

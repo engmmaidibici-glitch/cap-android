@@ -4,4 +4,14 @@
     <color name="card">#1A2030</color>
     <color name="ink">#E9EDF6</color>
     <color name="accent">#8CA9F5</color>
+    <!-- The widget follows the phone's light or dark. -->
+    <color name="w_bg">#1A2030</color>
+    <color name="w_ink">#E9EDF6</color>
+    <color name="w_body">#C9D0DE</color>
+    <color name="w_quiet">#A3ACBF</color>
+    <color name="w_red">#F2948C</color>
+    <color name="w_button">#D92D20</color>
+    <color name="w_accent">#8CA9F5</color>
+    <color name="w_green">#5BC98A</color>
+    <color name="w_soft">#26314A</color>
 </resources>

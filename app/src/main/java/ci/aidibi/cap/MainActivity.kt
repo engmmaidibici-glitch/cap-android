@@ -1,7 +1,9 @@
 package ci.aidibi.cap
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -37,6 +39,15 @@ class MainActivity : Activity() {
         lex.tab = b?.getString("lexTab")?.let { name -> LexTab.values().firstOrNull { it.name == name } }
         lex.query = b?.getString("lexQuery") ?: ""
         build()
+        Reminders.schedule(this)
+        askToNotify()
+    }
+
+    /** Once, on the first start (Android 13+). Refused, the app works the same and the widget is the signal. */
+    private fun askToNotify() {
+        if (Build.VERSION.SDK_INT < 33 || Prefs.askedToNotify(this)) return
+        Prefs.setAskedToNotify(this)
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
     }
 
     override fun onResume() {
@@ -47,6 +58,7 @@ class MainActivity : Activity() {
             return
         }
         render()
+        Widget.update(this) // after render, which may have just given today's mission
     }
 
     override fun onPause() {
@@ -201,5 +213,9 @@ class MainActivity : Activity() {
         voice?.release()
         voice = null
         gemini = null
+    }
+
+    private companion object {
+        const val REQ_NOTIFY = 2
     }
 }

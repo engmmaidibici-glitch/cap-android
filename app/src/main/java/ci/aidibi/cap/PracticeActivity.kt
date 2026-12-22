@@ -110,6 +110,7 @@ abstract class PracticeActivity : Activity() {
         voice.stop()
         soundEnded()
         addPractice()
+        Widget.update(this) // the minutes just added show at once, also when he leaves for the home screen
         gemini?.let { Prefs.saveModels(this, it) }
     }
 
@@ -168,6 +169,7 @@ abstract class PracticeActivity : Activity() {
         countedSec = total
         val d = db.day(day)
         db.saveDay(d.copy(practiceSec = d.practiceSec + add, doneSteps = d.doneSteps + step.name, lessonId = lessonId ?: d.lessonId))
+        Reminders.stepDone(this)
     }
 
     /**

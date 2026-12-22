@@ -300,6 +300,34 @@ object Txt {
     const val CLAUDE_ERROR = "تعذّر الطلب من Claude، رمز الخطأ"
     const val CLAUDE_BAD_ANSWER = "ردّ Claude غير مفهوم. أعد المحاولة."
 
+    // Reminders (artboard 7)
+    const val CHANNEL = "تذكيرات Cap"
+    const val START_NOW = "ابدأ الآن"
+    const val MISSED_DAY = "يوم فائت"
+    const val REMIND_MAKEUP = "التعويض إلزامي: لا درس جديد قبل تعويض جلسة الأمس."
+    const val REMIND_MORNING = "درس اليوم وجُمل يومك في انتظارك."
+    const val REMIND_NOON_TITLE = "وقت الاستماع"
+    const val REMIND_NOON = "الاستماع والترديد: 7 دقائق."
+    const val REMIND_EVENING_TITLE = "جلسة المساء لم تكتمل"
+    const val REMIND_EVENING_STAYS = "يبقى هذا التذكير ظاهراً حتى تنهي الجلسة."
+    const val REMIND_LAST_TITLE = "آخر تذكير اليوم"
+    const val REMIND_LAST = "جلسة المساء ما زالت مفتوحة."
+
+    // The widget (artboard 7)
+    const val NOT_TALKED = "لم تتحدّث اليوم بعد"
+    const val STREAK_START = "ابدأ سلسلتك اليوم"
+    /** Under the «0» of the empty ring. */
+    const val RING_OF_TARGET = "/ 30 د"
+
+    fun streak(n: Int): String = "السلسلة: " + days(n)
+
+    fun streakAtRisk(n: Int): String = "سلسلة " + days(n) + " في خطر"
+
+    /** «30 / 30 دقيقة · أحسنت»; the isolate keeps the two numbers in order. */
+    fun goalMet(n: Int, of: Int): String = position(n, of) + " دقيقة · أحسنت"
+
+    fun tomorrowAt(time: String): String = "موعدك غداً \u2066$time\u2069 مع درس اليوم."
+
     /** What is left of today's goal, with the Arabic number agreement. */
     fun minutesLeft(n: Int): String = when {
         n <= 0 -> GOAL_DONE

@@ -73,6 +73,10 @@ object Prefs {
             .apply()
     }
 
+    /** Whether the permission to notify was already asked for: it is asked only once. */
+    fun askedToNotify(ctx: Context): Boolean = sp(ctx).getBoolean("asked_notify", false)
+    fun setAskedToNotify(ctx: Context) { sp(ctx).edit().putBoolean("asked_notify", true).apply() }
+
     /** 0: dark follows the phone, 1: always light, 2: always dark. */
     fun dark(ctx: Context): Int = sp(ctx).getInt("dark", 0).coerceIn(0, 2)
     fun setDark(ctx: Context, v: Int) { sp(ctx).edit().putInt("dark", v.coerceIn(0, 2)).apply() }
