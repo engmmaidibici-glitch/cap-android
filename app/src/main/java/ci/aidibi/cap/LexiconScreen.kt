@@ -52,7 +52,8 @@ class LexiconScreen(
     private val bundle: ContentBundle,
     private val state: LexState,
     private val onReview: () -> Unit,
-    private val onSpeak: (String) -> Unit,
+    /** The speaker: says the French aloud; the speaker tapped shows «…» while the voice is fetched (R52). */
+    private val onSpeak: (String, View) -> Unit,
 ) {
     private fun dp(v: Int) = ctx.dp(v)
 
@@ -245,7 +246,8 @@ class LexiconScreen(
             val strength = byChunk[c.id]?.let { Srs.strength(it) } ?: 0
             for (i in 0 until r.bars.childCount) r.bars.getChildAt(i).background = shape(if (i < strength) pal.accent else pal.muted, dp(2).toFloat())
             r.bars.contentDescription = Txt.strength(strength)
-            r.speaker.setOnClickListener { onSpeak(LexiconModel.speech(c.fr)) }
+            ctx.loading(r.speaker, false, pal.accent) // a reused row never keeps another phrase's «…»
+            r.speaker.setOnClickListener { onSpeak(LexiconModel.speech(c.fr), it) }
             return view
         }
 

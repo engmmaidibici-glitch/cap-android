@@ -233,7 +233,12 @@ object SyncJob {
 object KeyCheck {
     fun failed(why: String): String = "${Txt.KEY_FAILS}: $why"
 
-    fun claude(code: Int): String = answer(code, code == 401 || code == 403)
+    /** [body]: the answer to [ClaudeReq.probe], which names an empty credit balance or an unknown model. */
+    fun claude(code: Int, body: String = ""): String = when {
+        code == 400 && body.contains("credit balance", ignoreCase = true) -> failed(Txt.KEY_NO_CREDIT)
+        code == 404 || (code == 400 && body.contains("model", ignoreCase = true)) -> failed(Txt.KEY_NO_MODEL)
+        else -> answer(code, code == 401 || code == 403)
+    }
 
     fun gemini(code: Int, body: String): String =
         answer(code, code == 401 || code == 403 || (code == 400 && (body.contains("API_KEY_INVALID") || body.contains("API key"))))

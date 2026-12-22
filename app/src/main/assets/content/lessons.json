@@ -17,7 +17,7 @@
   {
     "id": 2,
     "titleAr": "الضمير قبل الفعل",
-    "explainAr": "في العربية نقول «عليك أن ترسل لي»، فيأتي الضمير بعد الفعل. في الفرنسية يأتي الضمير قبل الفعل مباشرةً، فنقول حرفياً: «عليك أن لي تُرسل». إلا في الأمر، فيأتي بعده: Envoie-moi، Excusez-moi.",
+    "explainAr": "في العربية نقول «عليك أن ترسل لي»، فيأتي الضمير بعد الفعل. في الفرنسية يأتي الضمير قبل الفعل مباشرةً، فنقول حرفياً: «عليك أن لي تُرسل». إلا في الأمر المثبت، فيأتي بعده: Envoie-moi، Excusez-moi.",
     "templateFr": "Tu dois me + infinitif",
     "templateAr": "عليك أن + فعل + لي",
     "examples": [
@@ -264,7 +264,7 @@
       { "fr": "S'il pleut demain, on arrête le compactage.", "ar": "إذا أمطرت غداً، نوقف الدمك." },
       { "fr": "Si le camion n'arrive pas à 10 h, tu m'appelles.", "ar": "إذا لم تصل الشاحنة الساعة العاشرة، اتّصل بي." }
     ],
-    "trap": { "wrongFr": "Si il va pleuvoir, on arrête.", "rightFr": "S'il pleut, on arrête.", "noteAr": "بعد si نستعمل الحاضر. و si il تصبح s'il." },
+    "trap": { "wrongFr": "Si il pleuvra demain, on arrête.", "rightFr": "S'il pleut demain, on arrête.", "noteAr": "بعد si نستعمل الحاضر لا المستقبل (pleut لا pleuvra)، و si il تصبح s'il." },
     "tryPromptAr": "قل بالفرنسية: إذا انتهيتَ قبل الظهر، اتّصل بي.",
     "tryExpectedFr": "Si tu finis avant midi, tu m'appelles.",
     "ruleFr": "condition : si + présent, puis présent ou futur proche (s'il pleut, on arrête)"

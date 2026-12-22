@@ -204,7 +204,12 @@ abstract class PracticeActivity : Activity() {
         val d = db.day(day)
         db.saveDay(d.copy(practiceSec = d.practiceSec + add, doneSteps = d.doneSteps + step.name, lessonId = lessonId ?: d.lessonId))
         Reminders.stepDone(this)
-        if (LocalDate.now().dayOfWeek == DayOfWeek.SUNDAY) SyncJob.run(this, force = true) // current before the night's review
+        sundaySync()
+    }
+
+    /** On a Sunday, what was just saved goes out at once: the night's review reads the report (R58). */
+    protected fun sundaySync() {
+        if (day.dayOfWeek == DayOfWeek.SUNDAY) SyncJob.run(this, force = true)
     }
 
     /** Today's lesson as the home shows it, for the screen's [day]. */

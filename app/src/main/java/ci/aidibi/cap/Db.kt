@@ -274,7 +274,10 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
     private fun readTest(c: Cursor) = TestRow(LocalDate.parse(c.getString(0)), c.getString(1), c.getInt(2), c.getInt(3), c.getInt(4), c.getString(5))
 
     // raconte
-    /** The evening story of [date]: what Gemini heard and Claude's better version, read by the next morning's Mon jour. */
+    /**
+     * The evening story of [date]: what Gemini heard and Claude's better version ("" until Claude answers), read
+     * by the next morning's Mon jour.
+     */
     fun saveRaconte(date: LocalDate, heardFr: String, betterFr: String) = replace("raconte", ContentValues().apply {
         put("date", date.toString())
         put("heard_fr", heardFr)
@@ -285,10 +288,10 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
     fun raconteFor(date: LocalDate): Pair<String, String>? =
         query("SELECT heard_fr, better_fr FROM raconte WHERE date = ?", date.toString()) { it.getString(0) to it.getString(1) }.firstOrNull()
 
-    /** The better versions of the stories told from [from] to [to], both included, oldest first. */
+    /** The stories told from [from] to [to], both included, oldest first: the better version and what was heard. */
     fun raconteBetween(from: LocalDate, to: LocalDate): List<StoryLine> =
-        query("SELECT date, better_fr FROM raconte WHERE date BETWEEN ? AND ? ORDER BY date", from.toString(), to.toString()) {
-            StoryLine(LocalDate.parse(it.getString(0)), it.getString(1))
+        query("SELECT date, better_fr, heard_fr FROM raconte WHERE date BETWEEN ? AND ? ORDER BY date", from.toString(), to.toString()) {
+            StoryLine(LocalDate.parse(it.getString(0)), it.getString(1), it.getString(2))
         }
 
     // listening

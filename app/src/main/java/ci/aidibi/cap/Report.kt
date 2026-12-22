@@ -7,8 +7,11 @@ import java.time.LocalDate
 /** A stored line of a review: a sure correction, or ([unsure]) a doubt, whose line is in [Point.saidFr]. */
 data class PointRow(val point: Point, val unsure: Boolean)
 
-/** The better version of one evening story. */
-data class StoryLine(val date: LocalDate, val betterFr: String)
+/**
+ * One evening story: Claude's better version, and what was heard of it; [betterFr] is "" when Claude never
+ * answered (R58), so the review still sees what he said.
+ */
+data class StoryLine(val date: LocalDate, val betterFr: String, val heardFr: String = "")
 
 /** One Sunday test as the review reads it. [transcript] is what was heard, "" when it was never sent. */
 data class TestLine(val date: LocalDate, val words: Int, val seconds: Int, val pauses: Int, val transcript: String)
@@ -33,7 +36,7 @@ object Report {
             .put("missions", JSONObject().put("used", w.missionsUsed).put("given", w.missionsGiven))
             .put("corrections", array(points.map { JSONObject().put("said", it.saidFr).put("better", it.betterFr).put("why", it.whyAr) }))
             .put("toCheck", array(unsure))
-            .put("raconte", array(raconte.map { JSONObject().put("date", it.date.toString()).put("better", it.betterFr) }))
+            .put("raconte", array(raconte.map { JSONObject().put("date", it.date.toString()).put("better", it.betterFr).put("heard", it.heardFr) }))
             .put("tests", array(tests.map {
                 JSONObject().put("date", it.date.toString()).put("words", it.words).put("seconds", it.seconds)
                     .put("pauses", it.pauses).put("transcript", it.transcript)

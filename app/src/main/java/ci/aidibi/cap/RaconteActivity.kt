@@ -15,8 +15,9 @@ import java.io.IOException
  * another ends it, under a timer (target 2:00 or 3:00); leaving the screen ends it and keeps it.
  *
  * The story: a recording with a minute of speech does the step, even offline. Gemini writes what it heard,
- * Claude gives «النسخة الأفضل» and at most 3 corrections (its doubts are kept for the weekly «للتحقق»), and the
- * better version is saved for tomorrow's Mon jour.
+ * which is saved at once (R58: kept for the weekly report and for a retry if Claude fails and he leaves), Claude
+ * gives «النسخة الأفضل» and at most 3 corrections (its doubts are kept for the weekly «للتحقق»), and the better
+ * version is saved for tomorrow's Mon jour. On a Sunday each of them goes out to the report at once.
  *
  * The test: the examiner's opening, then the recording, kept as filesDir/tests/<date>.wav with its row in
  * `tests` (the longest of the day wins); two minutes of speech do the day's conversation. Gemini's transcript
@@ -153,8 +154,28 @@ class RaconteActivity : PracticeActivity() {
             }
             return
         }
-        val better = db.raconteFor(day)?.second?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        showBetter(better, if (sessionId != 0L) db.points(sessionId) else emptyList())
+        val (heard, better) = db.raconteFor(day) ?: return
+        if (better.isNotBlank()) {
+            showBetter(better.trim(), if (sessionId != 0L) db.points(sessionId) else emptyList())
+        } else if (heard.isNotBlank()) {
+            // R58: Claude never answered for the story told: it can be asked again.
+            result.addView(heardBubble(Heard(heard.trim(), emptyList(), "fr")), lp(MATCH, WRAP))
+            offerBetter(heard.trim())
+        }
+    }
+
+    /** The heard story is kept; «إعادة المحاولة» asks Claude for its better version. */
+    private fun offerBetter(heard: String) {
+        failed = Job.Better(heard)
+        pending.removeAllViews()
+        pending.visibility = View.VISIBLE
+        val r = row().apply {
+            background = shape(pal.orangeSoft, dp(12).toFloat())
+            setPadding(dp(12), dp(8), dp(8), dp(8))
+        }
+        r.addView(label(Txt.BETTER_PENDING, 13f, pal.orangeInk, 600, 4), lp(0, WRAP, 1f))
+        r.addView(mini(Txt.RETRY).apply { setOnClickListener { failed?.let { if (running == null && !recording) run(it) } } }, lp(WRAP, WRAP, l = dp(8)))
+        pending.addView(r, lp(MATCH, WRAP))
     }
 
     /** Today's test was kept with no word count (offline, or no key then): «أعد الإرسال» reads it back and sends it. */
@@ -447,7 +468,13 @@ class RaconteActivity : PracticeActivity() {
             return
         }
         result.addView(heardBubble(Heard(text, h.unclear, h.lang)), lp(MATCH, WRAP, t = dp(if (result.childCount == 0) 0 else 10)))
-        if (!test) run(Job.Better(text))
+        if (test) return
+        // R58: what he said is kept before Claude is asked, unless today already has a better version.
+        if (db.raconteFor(day)?.second.isNullOrBlank()) {
+            db.saveRaconte(day, text, "")
+            sundaySync()
+        }
+        run(Job.Better(text))
     }
 
     /** The test's word count and transcript in its row, and the transcript as a session of two lines for the weekly review. */
@@ -469,6 +496,7 @@ class RaconteActivity : PracticeActivity() {
         for (p in r.points) db.addPoint(sessionId, p.saidFr, p.betterFr, p.whyAr, false)
         for (u in r.unsure) db.addPoint(sessionId, u, "", "", true)
         db.saveRaconte(day, job.heardFr, r.betterFr)
+        sundaySync() // the story and its points are saved: now they can go out (R58)
         showBetter(r.betterFr, r.points)
         toBottom()
     }

@@ -60,6 +60,14 @@ class ReportTest {
         assertEquals(doubt, o.getJSONArray("toCheck").getString(0))
     }
 
+    /** R58: a story Claude never answered for still reaches the review, as it was heard. */
+    @Test fun aStoryWithoutItsBetterVersionKeepsWhatWasHeard() {
+        val o = JSONObject(Report.weekly("2026-W52", week, emptyList(), emptyList(), listOf(StoryLine(date, "", "aujourd'hui nous faire le décapage")), emptyList()))
+        val r = o.getJSONArray("raconte").getJSONObject(0)
+        assertEquals("", r.getString("better"))
+        assertEquals("aujourd'hui nous faire le décapage", r.getString("heard"))
+    }
+
     @Test fun storiesAndTestsCarryTheirDateAndWords() {
         val o = report()
         val r = o.getJSONArray("raconte").getJSONObject(0)

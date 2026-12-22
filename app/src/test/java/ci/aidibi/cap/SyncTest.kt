@@ -161,4 +161,14 @@ class SyncTest {
         assertEquals(Txt.KEY_WORKS, KeyCheck.gemini(200, ""))
         assertTrue(KeyCheck.failed(Txt.NO_NETWORK).contains("لا اتصال"))
     }
+
+    /** Item 12: the Claude key test is a real message, so an empty credit or an unknown model shows there. */
+    @Test
+    fun claudeKeyTestNamesCreditAndModel() {
+        val credit = """{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}"""
+        assertTrue(KeyCheck.claude(400, credit).contains("نفد الرصيد"))
+        val model = """{"type":"error","error":{"type":"not_found_error","message":"model: claude-sonnet-5-5"}}"""
+        assertTrue(KeyCheck.claude(404, model).contains("النموذج"))
+        assertEquals(Txt.KEY_WORKS, KeyCheck.claude(200, """{"content":[{"type":"text","text":"B"}]}"""))
+    }
 }

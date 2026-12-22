@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private val player: Player by lazy { Player(this) } // the recordings on «التقدّم»
     private var gemini: Gemini? = null
     private var fetchingFrom: View? = null // the speaker showing «…» while its voice is fetched (R52)
+    private var opening = false // a screen is being opened: a second tap must not open another
 
     override fun onCreate(b: Bundle?) {
         applyLook()
@@ -53,6 +54,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        opening = false
         // Light or dark was changed in Settings while this screen was behind it.
         if (Pal(this).night != pal.night) {
             recreate()
@@ -151,7 +153,7 @@ class MainActivity : Activity() {
         val width = if (wide) dp(640) else MATCH
         if (tab == 2) {
             // It scrolls its own rows, so it is not put in a ScrollView.
-            val words = LexiconScreen(this, pal, db, bundle, lex, ::openReview) { fr -> speak(fr) }.build()
+            val words = LexiconScreen(this, pal, db, bundle, lex, ::openReview) { fr, v -> speak(fr, v) }.build()
             content.addView(words, FrameLayout.LayoutParams(width, MATCH, Gravity.CENTER_HORIZONTAL))
             renderNav()
             return
@@ -197,15 +199,22 @@ class MainActivity : Activity() {
     /** «ابدأ»: each step to its screen. */
     private fun start(s: Step, lessonNo: Int) {
         when (s.kind) {
-            StepKind.LESSON -> startActivity(Intent(this, LessonActivity::class.java).putExtra(LessonActivity.EXTRA_LESSON, lessonNo))
-            StepKind.MON_JOUR -> startActivity(Intent(this, MonJourActivity::class.java))
-            StepKind.LISTEN -> startActivity(Intent(this, ListenActivity::class.java))
+            StepKind.LESSON -> open(Intent(this, LessonActivity::class.java).putExtra(LessonActivity.EXTRA_LESSON, lessonNo))
+            StepKind.MON_JOUR -> open(Intent(this, MonJourActivity::class.java))
+            StepKind.LISTEN -> open(Intent(this, ListenActivity::class.java))
             StepKind.REVIEW -> openReview()
             else -> TalkModel.modeFor(s.kind, LocalDate.now())?.let { openTalk(it, null) } ?: soon()
         }
     }
 
-    private fun openReview() = startActivity(Intent(this, ReviewActivity::class.java))
+    /** Opens one screen; a double tap before this one is left behind opens nothing more (item 14). */
+    private fun open(i: Intent) {
+        if (opening) return
+        opening = true
+        startActivity(i)
+    }
+
+    private fun openReview() = open(Intent(this, ReviewActivity::class.java))
 
     /**
      * The talk screens: a conversation (the day's, a makeup, or [scenarioId] chosen in the «تحدّث» tab), or the
@@ -213,7 +222,7 @@ class MainActivity : Activity() {
      */
     private fun openTalk(mode: TalkMode, scenarioId: String?) {
         val screen = if (mode == TalkMode.RACONTE || mode == TalkMode.SUNDAY_TEST) RaconteActivity::class.java else TalkActivity::class.java
-        startActivity(Intent(this, screen).putExtra(TalkActivity.EXTRA_MODE, mode.name).putExtra(TalkActivity.EXTRA_SCENARIO, scenarioId))
+        open(Intent(this, screen).putExtra(TalkActivity.EXTRA_MODE, mode.name).putExtra(TalkActivity.EXTRA_SCENARIO, scenarioId))
     }
 
     /** «استعملتُها»: the mission's time of use, and the step done for today. */
@@ -226,7 +235,7 @@ class MainActivity : Activity() {
         render()
     }
 
-    private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
+    private fun openSettings() = open(Intent(this, SettingsActivity::class.java))
 
     private fun soon() {
         Toast.makeText(this, Txt.SOON, Toast.LENGTH_SHORT).show()

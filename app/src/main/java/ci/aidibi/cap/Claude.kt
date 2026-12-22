@@ -41,15 +41,18 @@ object ClaudeParse {
 
     /**
      * {"points":[{"said","better","why"}], "chunks":[{"fr","ar"}], "unsure":["…"], "errorLines": n}. Empty lists mean
-     * nothing to correct. "errorLines" is kept within [myLines] (his lines in the talk); missing or not a whole
-     * number from 0 up, it is -1, and the review then shows no count of lines without error.
+     * nothing to correct. "errorLines" is at least the number of sure points kept (each is a line with an error)
+     * and at most [myLines] (his lines in the talk); missing or not a whole number from 0 up, it is -1, and the
+     * review then shows no count of lines without error.
      */
     fun bilan(raw: String, myLines: Int): Bilan = read(raw) { o ->
+        val points = points(o.optJSONArray("points"))
+        val counted = count(o.opt("errorLines"), myLines)
         Bilan(
-            points(o.optJSONArray("points")),
+            points,
             phraseList(o.optJSONArray("chunks")).take(MAX_PHRASES),
             strings(o.optJSONArray("unsure")),
-            count(o.opt("errorLines"), myLines),
+            if (counted < 0) -1 else minOf(maxOf(counted, points.size), maxOf(0, myLines)),
         )
     }
 
@@ -163,6 +166,16 @@ object ClaudeReq {
         .put("max_tokens", MAX_TOKENS)
         .put("system", system)
         .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+        .toString()
+
+    /**
+     * «اختبار المفاتيح»: one real message of one token with the app's [MODEL], so the test fails as a lesson
+     * would: a wrong model id, an empty credit balance, a refused key.
+     */
+    fun probe(): String = JSONObject()
+        .put("model", MODEL)
+        .put("max_tokens", 1)
+        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Bonjour")))
         .toString()
 }
 

@@ -79,6 +79,8 @@ object Txt {
     const val NO_KEY = "لم يُضَف بعد"
     const val NO_NETWORK = "لا اتصال"
     const val KEY_LIMIT = "طلبات كثيرة أو نفد الرصيد"
+    const val KEY_NO_CREDIT = "نفد الرصيد"
+    const val KEY_NO_MODEL = "النموذج الذي يستعمله التطبيق غير متاح لهذا المفتاح"
     const val ERROR_CODE = "رمز الخطأ"
     const val SYNC_NOW = "مزامنة الآن"
     const val SYNCING = "لحظة، تجري المزامنة…"
@@ -210,6 +212,8 @@ object Txt {
     const val BETTER_WORKING = "Claude يكتب النسخة الأفضل…"
     const val BETTER_VERSION = "النسخة الأفضل"
     const val BETTER_TOMORROW = "ستسمعها صباح الغد في «جُمل يومك»."
+    /** R58: the story was heard, but Claude's better version never came. */
+    const val BETTER_PENDING = "قصتك محفوظة، ولم تصل نسختها الأفضل بعد. أعد المحاولة."
     const val TEST_TITLE = "اختبار الأحد"
     const val TEST_HINT = "تكلّم بحرّية ثلاث دقائق تقريباً. اضغط «ابدأ التسجيل»، ثم «إنهاء التسجيل» حين تنتهي."
     const val TEST_SHORT = "حُفظ التسجيل. تكلّم دقيقتين على الأقل ليُحسب الاختبار."

@@ -266,7 +266,8 @@ class SettingsActivity : Activity() {
         Thread {
             val lines = listOf(
                 Txt.CLAUDE_KEY to check(claude) {
-                    KeyCheck.claude(Http().get("https://api.anthropic.com/v1/models", ClaudeReq.headers(claude)).code)
+                    val resp = Http().post(ClaudeReq.ENDPOINT, ClaudeReq.headers(claude), ClaudeReq.probe())
+                    KeyCheck.claude(resp.code, resp.body)
                 },
                 Txt.GEMINI_KEY to check(gemini) { checkGemini(app, gemini) },
                 Txt.GITHUB_TOKEN to check(token) {

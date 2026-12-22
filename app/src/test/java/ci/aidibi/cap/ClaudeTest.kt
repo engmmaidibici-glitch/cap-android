@@ -71,6 +71,14 @@ class ClaudeTest {
         assertEquals(0, ClaudeParse.bilan("""{"errorLines": 0}""", 6).errorLines)
     }
 
+    /** Item 13: each sure point is a line with an error, so the count is never below them. */
+    @Test fun bilanErrorLinesAreAtLeastItsPoints() {
+        val two = """{"points": [{"said": "je besoin", "better": "j'ai besoin", "why": "الفعل ناقص"}, {"said": "transmettre moi", "better": "me transmettre", "why": "الضمير قبل الفعل"}], "errorLines": 0}"""
+        assertEquals(2, ClaudeParse.bilan(two, 6).errorLines)
+        assertEquals(1, ClaudeParse.bilan(two, 1).errorLines) // never more than his lines
+        assertEquals(-1, ClaudeParse.bilan(two.replace(", \"errorLines\": 0", ""), 6).errorLines) // no count stays no count
+    }
+
     @Test fun bilanErrorLinesMissingOrInvalidIsMinusOne() {
         assertEquals(-1, ClaudeParse.bilan(res("bilan_five_points.txt")).errorLines) // missing
         for (v in listOf("-2", "2.5", "null", "\"beaucoup\"", "true", "[3]")) {
@@ -202,6 +210,13 @@ class ClaudeTest {
         val m = o.getJSONArray("messages").getJSONObject(0)
         assertEquals("user", m.getString("role"))
         assertEquals("Bonjour", m.getString("content"))
+    }
+
+    @Test fun keyProbeIsOneTokenWithTheAppsModel() {
+        val o = JSONObject(ClaudeReq.probe())
+        assertEquals(ClaudeReq.MODEL, o.getString("model"))
+        assertEquals(1, o.getInt("max_tokens"))
+        assertEquals(1, o.getJSONArray("messages").length())
     }
 
     // Prompts
