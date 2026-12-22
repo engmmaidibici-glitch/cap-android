@@ -1,0 +1,85 @@
+package ci.aidibi.cap
+
+import android.content.Context
+import java.time.LocalDate
+import java.time.LocalTime
+
+/**
+ * The app's settings and keys, in its private SharedPreferences on this phone only (backup is off in the
+ * manifest). Nothing here is ever written to the repo.
+ */
+object Prefs {
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("cap", Context.MODE_PRIVATE)
+    private fun str(ctx: Context, key: String, def: String = ""): String = sp(ctx).getString(key, def) ?: def
+    private fun put(ctx: Context, key: String, v: String) { sp(ctx).edit().putString(key, v).apply() }
+
+    /** His name for the greeting; empty by default, so the greeting is «مرحباً» alone. */
+    fun name(ctx: Context): String = str(ctx, "name")
+    fun setName(ctx: Context, v: String) = put(ctx, "name", v.trim())
+
+    fun claudeKey(ctx: Context): String = str(ctx, "claude_key")
+    fun setClaudeKey(ctx: Context, v: String) = put(ctx, "claude_key", v.trim())
+
+    fun geminiKey(ctx: Context): String = str(ctx, "gemini_key")
+    fun setGeminiKey(ctx: Context, v: String) = put(ctx, "gemini_key", v.trim())
+
+    /** The Gemini models found for the key, kept so they are not looked up again on every call. Empty: not found yet. */
+    fun geminiFlash(ctx: Context): String = str(ctx, "gemini_flash")
+    fun setGeminiFlash(ctx: Context, v: String) = put(ctx, "gemini_flash", v)
+    fun geminiTts(ctx: Context): String = str(ctx, "gemini_tts")
+    fun setGeminiTts(ctx: Context, v: String) = put(ctx, "gemini_tts", v)
+
+    /** The French voice Gemini speaks with. */
+    fun voice(ctx: Context): String = str(ctx, "voice", "Kore")
+    fun setVoice(ctx: Context, v: String) = put(ctx, "voice", v)
+
+    /** Ears and voice for the saved key and models, or null when there is no Gemini key. Call [saveModels] after using it. */
+    fun gemini(ctx: Context): Gemini? {
+        val key = geminiKey(ctx)
+        if (key.isBlank()) return null
+        return Gemini(
+            key,
+            flashModel = geminiFlash(ctx).ifBlank { null },
+            ttsModel = geminiTts(ctx).ifBlank { null },
+            voice = voice(ctx),
+        )
+    }
+
+    /** Keeps the models a Gemini call found (or forgot after a 404), so the next one starts with them. */
+    fun saveModels(ctx: Context, g: Gemini) {
+        sp(ctx).edit().putString("gemini_flash", g.flashModel ?: "").putString("gemini_tts", g.ttsModel ?: "").apply()
+    }
+
+    fun githubToken(ctx: Context): String = str(ctx, "github_token")
+    fun setGithubToken(ctx: Context, v: String) = put(ctx, "github_token", v.trim())
+
+    /** The private repo that carries the weekly report out and the teacher file in. */
+    fun dataRepo(ctx: Context): String = str(ctx, "data_repo", "engmmaidibici-glitch/cap-data")
+    fun setDataRepo(ctx: Context, v: String) = put(ctx, "data_repo", v.trim())
+
+    /** The four reminder times, «7:05» style text in storage; a missing or broken one is its default. */
+    fun times(ctx: Context): ReminderTimes {
+        val d = ReminderTimes()
+        fun t(key: String, def: LocalTime) = try { LocalTime.parse(str(ctx, key, def.toString())) } catch (e: Exception) { def }
+        return ReminderTimes(t("t_morning", d.morning), t("t_noon", d.noon), t("t_evening", d.evening), t("t_last", d.last))
+    }
+
+    fun setTimes(ctx: Context, v: ReminderTimes) {
+        sp(ctx).edit()
+            .putString("t_morning", v.morning.toString())
+            .putString("t_noon", v.noon.toString())
+            .putString("t_evening", v.evening.toString())
+            .putString("t_last", v.last.toString())
+            .apply()
+    }
+
+    /** 0: dark follows the phone, 1: always light, 2: always dark. */
+    fun dark(ctx: Context): Int = sp(ctx).getInt("dark", 0).coerceIn(0, 2)
+    fun setDark(ctx: Context, v: Int) { sp(ctx).edit().putInt("dark", v.coerceIn(0, 2)).apply() }
+
+    /** The day the app was first opened, saved then; a missed day can only come after it. */
+    fun firstDay(ctx: Context): LocalDate {
+        val saved = try { LocalDate.parse(str(ctx, "first_day")) } catch (e: Exception) { null }
+        return saved ?: LocalDate.now().also { put(ctx, "first_day", it.toString()) }
+    }
+}

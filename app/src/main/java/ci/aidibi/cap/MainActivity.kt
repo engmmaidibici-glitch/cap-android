@@ -4,27 +4,159 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.ScrollView
+import android.widget.Toast
 
-/** Placeholder screen until the home screen is built. */
+/**
+ * The app's shell: one tab's page above a bottom bar of four tabs (اليوم، تحدّث، المفردات، التقدّم; the
+ * meetings tab comes in v2). Each page is built again on resume, since steps are done in other screens.
+ */
 class MainActivity : Activity() {
+    private lateinit var pal: Pal
+    private lateinit var db: Db
+    private lateinit var content: FrameLayout
+    private lateinit var nav: LinearLayout
+    private val bundle: ContentBundle by lazy { Content.fromAssets(this) }
+    private var tab = 0
+    private var voice: Voice? = null
+    private var gemini: Gemini? = null
+
     override fun onCreate(b: Bundle?) {
+        applyLook()
         super.onCreate(b)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+        pal = Pal(this)
+        db = Db(this)
+        Prefs.firstDay(this) // the first start is day one
+        tab = b?.getInt("tab") ?: 0
+        build()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Light or dark was changed in Settings while this screen was behind it.
+        if (Pal(this).night != pal.night) {
+            recreate()
+            return
+        }
+        render()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        quiet()
+    }
+
+    override fun onDestroy() {
+        quiet()
+        db.close()
+        super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putInt("tab", tab)
+    }
+
+    /** Back from another tab returns to «اليوم»; from «اليوم» it leaves the app. */
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (tab != 0) go(0) else super.onBackPressed()
+    }
+
+    private fun build() {
+        paintBars(pal)
+        val root = column().apply {
+            setBackgroundColor(pal.bg)
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        root.addView(line(Brand.APP_TAGLINE, 28f, R.color.accent))
-        root.addView(line(Txt.TODAY_PLAN, 18f, R.color.ink))
+        content = FrameLayout(this)
+        root.addView(content, lp(MATCH, 0, 1f))
+        root.addView(View(this).apply { setBackgroundColor(pal.line) }, lp(MATCH, dp(1)))
+        nav = row().apply {
+            setBackgroundColor(pal.card)
+            setPadding(dp(6), 0, dp(6), 0)
+        }
+        root.addView(nav, lp(MATCH, dp(72)))
         setContentView(root)
     }
 
-    private fun line(s: String, size: Float, color: Int) = TextView(this).apply {
-        text = s
-        textSize = size
-        setTextColor(getColor(color))
-        gravity = Gravity.CENTER
+    private fun go(t: Int) {
+        tab = t
+        render()
+    }
+
+    private fun render() {
+        content.removeAllViews()
+        val page = when (tab) {
+            0 -> HomeScreen(this, pal, db, bundle, ::openSettings, { soon() }, { soon() }, ::speak).build()
+            1 -> placeholder(Txt.TAB_TALK)
+            2 -> placeholder(Txt.TAB_WORDS)
+            else -> placeholder(Txt.TAB_PROGRESS)
+        }
+        // On a wide screen (an unfolded phone, landscape) the page stays readable and centred.
+        val wide = resources.displayMetrics.widthPixels > dp(680)
+        content.addView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(page, FrameLayout.LayoutParams(if (wide) dp(640) else MATCH, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+        }, FrameLayout.LayoutParams(MATCH, MATCH))
+        renderNav()
+    }
+
+    private fun renderNav() {
+        nav.removeAllViews()
+        fun item(i: Int, res: Int, name: String) {
+            val on = i == tab
+            val color = if (on) pal.accent else pal.quiet
+            val v = column().apply {
+                gravity = Gravity.CENTER
+                minimumWidth = dp(64)
+                minimumHeight = dp(48)
+                background = ripple(0, pal.accent, 16)
+                contentDescription = name
+                isSelected = on
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { go(i) }
+            }
+            v.addView(icon(res, color, 22), lp(dp(22), dp(22)))
+            v.addView(label(name, 11f, color, 600).apply { textAlignment = View.TEXT_ALIGNMENT_CENTER }, lp(WRAP, WRAP, t = dp(4)))
+            nav.addView(v, lp(0, MATCH, 1f, t = dp(6), b = dp(6)))
+        }
+        item(0, R.drawable.ic_sun, Txt.TAB_TODAY)
+        item(1, R.drawable.ic_chat, Txt.TAB_TALK)
+        item(2, R.drawable.ic_book, Txt.TAB_WORDS)
+        item(3, R.drawable.ic_chart, Txt.TAB_PROGRESS)
+    }
+
+    /** The other tabs until Tasks 10 to 12 build them: the title as on their artboards, and «قريباً». */
+    private fun placeholder(title: String): View = column().apply {
+        setPadding(dp(16), dp(20), dp(16), dp(10))
+        addView(label(title, 24f, pal.ink, 700), lp(MATCH, WRAP))
+        addView(label(Txt.SOON, 15f, pal.quiet, 500), lp(MATCH, WRAP, t = dp(12)))
+    }
+
+    /** Settings arrive in Task 14. */
+    private fun openSettings() = soon()
+
+    private fun soon() {
+        Toast.makeText(this, Txt.SOON, Toast.LENGTH_SHORT).show()
+    }
+
+    /** Says the French aloud with the saved Gemini key and voice (the phone's French voice when there is none). */
+    private fun speak(fr: String) {
+        val g = gemini ?: Prefs.gemini(this).also { gemini = it }
+        val v = voice ?: Voice(this, g).also { voice = it }
+        v.say(fr) { g?.let { Prefs.saveModels(this, it) } }
+    }
+
+    /** Stops any sound, keeps the Gemini models found, and lets go of the voice; the next tap builds it again from Prefs. */
+    private fun quiet() {
+        gemini?.let { Prefs.saveModels(this, it) }
+        voice?.release()
+        voice = null
+        gemini = null
     }
 }

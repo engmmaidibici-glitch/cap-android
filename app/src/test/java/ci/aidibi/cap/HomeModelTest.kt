@@ -129,6 +129,8 @@ class HomeModelTest {
         assertEquals(1, HomeModel.lessonNo(plan(emptySet(), yesterday = false, last = 0), 20)) // 0: missed day before any lesson
         assertEquals(20, HomeModel.lessonNo(plan(emptySet(), last = 20), 20))                  // 21: past the last lesson
         assertEquals(4, HomeModel.lessonNo(plan(emptySet(), last = 3), 20))
+        assertEquals(3, HomeModel.lessonNo(plan(emptySet(), last = 3), 20, takenToday = 3))     // the one he took today wins
+        assertEquals(20, HomeModel.lessonNo(plan(emptySet(), last = 3), 20, takenToday = 25))
     }
 
     // the day built from the stored days

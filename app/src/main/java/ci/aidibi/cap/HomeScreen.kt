@@ -1,0 +1,229 @@
+package ci.aidibi.cap
+
+import android.content.Context
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.LayerDrawable
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.TypefaceSpan
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+/**
+ * The «اليوم» tab, as artboard «1 · الرئيسية»: the date and greeting with Cap on the other side, the blue goal
+ * card, then «مسار اليوم» as a timeline whose dots run down the right side. Built again on every resume, since
+ * steps are done in other screens.
+ */
+class HomeScreen(
+    private val ctx: Context,
+    private val pal: Pal,
+    private val db: Db,
+    private val bundle: ContentBundle,
+    private val onSettings: () -> Unit,
+    /** «ابدأ» on the step to do now. */
+    private val onStart: (Step) -> Unit,
+    /** «استعملتُها» on the mission card. */
+    private val onMissionUsed: (Chunk) -> Unit,
+    /** The speaker: says the French aloud. */
+    private val onSpeak: (String) -> Unit,
+) {
+    private fun dp(v: Int) = ctx.dp(v)
+
+    fun build(): View {
+        val now = LocalDateTime.now()
+        val today = now.toLocalDate()
+        val first = Prefs.firstDay(ctx)
+        val logs = db.days(minOf(first, today.minusDays(60)), today)
+        val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(ctx)))
+        val lessonNo = HomeModel.lessonNo(plan, bundle.lessons.size, takenToday(logs, today))
+        val lesson = bundle.lessons.firstOrNull { it.id == lessonNo }
+        val hero = HomeModel.hero(plan, HomeModel.practiceMin(logs, today), HomeModel.streak(logs, today))
+
+        // The ring of the step to do now reaches past the timeline's edge into this padding.
+        val page = ctx.column().apply {
+            setPadding(dp(18), dp(20), dp(18), dp(10))
+            clipChildren = false
+            clipToPadding = false
+        }
+        page.addView(header(now), lp(MATCH, WRAP))
+        page.addView(heroCard(hero), lp(MATCH, WRAP, t = dp(12)))
+        page.addView(ctx.label(Txt.TODAY_PLAN, 13f, pal.quiet, 700), lp(MATCH, WRAP, t = dp(12)))
+        page.addView(timeline(plan, lesson, missionChunk(lessonNo)), lp(MATCH, WRAP, t = dp(12)))
+        return page
+    }
+
+    /** The lesson he took today, once done; Task 9 saves its id in the day's log. */
+    private fun takenToday(logs: List<DayLog>, today: LocalDate): Int =
+        logs.firstOrNull { it.date == today && StepKind.LESSON.name in it.doneSteps }?.lessonId ?: 0
+
+    /** Until Task 9's Mission.pick: the first full sentence of today's lesson (a template with «…» is not one). */
+    private fun missionChunk(lessonNo: Int): Chunk? {
+        val ofLesson = bundle.chunks.filter { it.lessonId == lessonNo }
+        return ofLesson.firstOrNull { "…" !in it.fr } ?: ofLesson.firstOrNull()
+    }
+
+    // header: date and greeting on the right, Cap and the gear on the left
+
+    private fun header(now: LocalDateTime): View {
+        val r = ctx.row().apply { gravity = Gravity.TOP }
+        val hello = ctx.column()
+        hello.addView(ctx.label(HomeModel.dateLine(now), 13f, pal.quiet, 500), lp(MATCH, WRAP))
+        val name = Prefs.name(ctx)
+        val greeting = if (name.isBlank()) Txt.HELLO else Txt.HELLO + " " + name
+        hello.addView(ctx.label(greeting, 24f, pal.ink, 700), lp(MATCH, WRAP, t = dp(2)))
+        r.addView(hello, lp(0, WRAP, 1f))
+
+        val brand = ctx.column()
+        brand.addView(ctx.fr(Brand.APP_NAME, 20f, pal.accent, 800, 1).apply {
+            letterSpacing = -0.025f
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_END
+        }, lp(MATCH, WRAP))
+        brand.addView(ctx.fr(Brand.APP_TAGLINE, 10f, pal.quiet, 600, 1).apply {
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_END
+        }, lp(MATCH, WRAP))
+        r.addView(brand, lp(WRAP, WRAP, l = dp(8)))
+
+        // The icon sits at the top of its 44 dp target, level with the first line of text.
+        val gear = ctx.iconButton(R.drawable.ic_gear, 0, pal.quiet, Txt.SETTINGS, box = 44, glyph = 22).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(2), 0, 0)
+            setOnClickListener { onSettings() }
+        }
+        r.addView(gear, lp(dp(44), dp(44), l = dp(4)))
+        return r
+    }
+
+    // the goal card
+
+    private fun heroCard(h: Hero): View {
+        val c = ctx.column().apply {
+            background = shape(pal.hero, dp(22).toFloat())
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        val top = ctx.row().apply { gravity = Gravity.TOP }
+        val goal = ctx.column()
+        goal.addView(ctx.label(Txt.GOAL_TODAY, 13f, alpha(pal.onHero, 230), 600), lp(MATCH, WRAP))
+        goal.addView(ctx.label(minutesOfGoal(h), 30f, pal.onHero, 700), lp(MATCH, WRAP, t = dp(2)))
+        top.addView(goal, lp(0, WRAP, 1f))
+        top.addView(streakChip(h.streak), lp(WRAP, WRAP, l = dp(8)))
+        c.addView(top, lp(MATCH, WRAP))
+        c.addView(ctx.meter(h.minutes.toFloat() / h.target, pal.onHero, alpha(pal.onHero, 71)), lp(MATCH, dp(8), t = dp(10)))
+        c.addView(ctx.label(h.line, 14f, pal.onHero, 400, 4).apply { setLineHeight(ctx.sp(21f)) }, lp(MATCH, WRAP, t = dp(10)))
+        return c
+    }
+
+    /** «8 / 30 دقيقة»: the minutes large, the goal smaller and lighter. */
+    private fun minutesOfGoal(h: Hero): CharSequence {
+        val head = h.minutes.toString()
+        val s = SpannableString(head + " / " + Txt.minutes(h.target))
+        s.setSpan(AbsoluteSizeSpan(ctx.sp(16f)), head.length, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        s.setSpan(TypefaceSpan(Fonts.arabic(ctx, 600)), head.length, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return s
+    }
+
+    private fun streakChip(days: Int): View = ctx.row().apply {
+        background = shape(alpha(pal.onHero, 46), dp(999).toFloat())
+        setPadding(dp(12), dp(7), dp(12), dp(7))
+        addView(ctx.icon(R.drawable.ic_flame, pal.onHero, 16), lp(dp(16), dp(16)))
+        addView(ctx.label(Txt.days(days), 13f, pal.onHero, 700), lp(WRAP, WRAP, l = dp(6)))
+    }
+
+    // «مسار اليوم»
+
+    private fun timeline(plan: Plan, lesson: Lesson?, mission: Chunk?): View {
+        val col = ctx.column().apply { clipChildren = false }
+        val whens = HomeModel.whens(plan.steps)
+        plan.steps.forEachIndexed { i, s ->
+            val row = when {
+                s.state == StepState.DONE -> doneRow(s, lesson, whens[i])
+                s.kind == StepKind.MISSION -> missionRow(whens[i], mission)
+                s.state == StepState.NOW -> nowRow(s, lesson, whens[i])
+                else -> laterRow(s, lesson, whens[i])
+            }
+            val below = when {
+                i == plan.steps.lastIndex -> 0
+                s.state == StepState.LATER && s.kind != StepKind.MISSION -> 8
+                else -> 10
+            }
+            col.addView(row, lp(MATCH, WRAP, b = dp(below)))
+        }
+        return col
+    }
+
+    /** A dot on the right, 12 dp, then the step. */
+    private fun stepRow(dot: View, dotLp: LinearLayout.LayoutParams, body: View, centred: Boolean = false): View = ctx.row().apply {
+        gravity = if (centred) Gravity.CENTER_VERTICAL else Gravity.TOP
+        clipChildren = false
+        addView(dot, dotLp)
+        addView(body, lp(0, WRAP, 1f))
+    }
+
+    private fun dotLp() = lp(dp(24), dp(24), r = dp(12))
+
+    /** «7:05 · تمّ», «الظهر 13:00 · 7 دقائق · الآن»: small, bold, slightly spaced. */
+    private fun tag(text: String, color: Int) = ctx.label(text, 11f, color, 700).apply { letterSpacing = 0.02f }
+
+    private fun doneRow(s: Step, lesson: Lesson?, whenText: String): View {
+        val dot = LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER
+            background = circle(pal.green)
+            addView(ctx.icon(R.drawable.ic_check, pal.onGreen, 14), lp(dp(14), dp(14)))
+        }
+        val body = ctx.row()
+        body.addView(ctx.label(HomeModel.stepLabel(s, lesson), 14f, pal.ink, 600, 2), lp(0, WRAP, 1f))
+        body.addView(tag(whenText, pal.green), lp(WRAP, WRAP, l = dp(8)))
+        return stepRow(dot, dotLp(), body, centred = true)
+    }
+
+    private fun missionRow(whenText: String, chunk: Chunk?): View {
+        val dot = View(ctx).apply { background = circle(pal.card, pal.orange, dp(2)) }
+        val body = ctx.column()
+        body.addView(tag(whenText + HomeModel.SEP + Txt.STEP_MISSION, pal.orangeInk), lp(MATCH, WRAP))
+        if (chunk != null) {
+            val c = ctx.card(pal, pal.orangeSoft)
+            c.addView(ctx.fr("«\u00A0" + chunk.fr + "\u00A0»", 15f, pal.ink, 600).apply { setLineHeight(ctx.sp(21f)) }, lp(MATCH, WRAP))
+            val buttons = ctx.row()
+            buttons.addView(ctx.pill(Txt.MISSION_USED, pal.orange, pal.onOrange).apply { setOnClickListener { onMissionUsed(chunk) } }, lp(0, dp(44), 1f))
+            buttons.addView(ctx.iconButton(R.drawable.ic_speaker, pal.card, pal.orangeInk, Txt.LISTEN_PHRASE).apply {
+                setOnClickListener { onSpeak(chunk.fr) }
+            }, lp(dp(44), dp(44), l = dp(8)))
+            c.addView(buttons, lp(MATCH, WRAP, t = dp(10)))
+            body.addView(c, lp(MATCH, WRAP, t = dp(6)))
+        }
+        return stepRow(dot, dotLp(), body)
+    }
+
+    private fun nowRow(s: Step, lesson: Lesson?, whenText: String): View {
+        // A 24 dp dot with a 5 dp soft ring around it, drawn past the row's edges by negative margins.
+        val ring = LayerDrawable(arrayOf<Drawable>(circle(pal.accentSoft), circle(pal.accent))).apply { setLayerInset(1, dp(5), dp(5), dp(5), dp(5)) }
+        val dot = View(ctx).apply { background = ring }
+        val dotLp = lp(dp(34), dp(34), l = -dp(5), t = -dp(5), r = dp(7), b = -dp(5))
+
+        val body = ctx.column().apply { clipChildren = false }
+        body.addView(tag(whenText, pal.accent), lp(MATCH, WRAP))
+        val c = ctx.row().apply {
+            background = shape(pal.card, dp(14).toFloat())
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            if (!pal.night) elevation = dp(1).toFloat()
+        }
+        val texts = ctx.column()
+        texts.addView(ctx.label(HomeModel.stepLabel(s, lesson), 15f, pal.ink, 700, 2), lp(MATCH, WRAP))
+        texts.addView(ctx.label(HomeModel.stepHint(s.kind), 13f, pal.quiet, 400, 2), lp(MATCH, WRAP, t = dp(2)))
+        c.addView(texts, lp(0, WRAP, 1f))
+        c.addView(ctx.pill(Txt.START, pal.accent, pal.onAccent).apply { setOnClickListener { onStart(s) } }, lp(WRAP, dp(44), l = dp(12)))
+        body.addView(c, lp(MATCH, WRAP, t = dp(6)))
+        return stepRow(dot, dotLp, body)
+    }
+
+    private fun laterRow(s: Step, lesson: Lesson?, whenText: String): View {
+        val dot = View(ctx).apply { background = circle(pal.card, pal.muted, dp(2)) }
+        val body = ctx.column()
+        body.addView(tag(whenText, pal.quiet), lp(MATCH, WRAP))
+        body.addView(ctx.label(HomeModel.stepLabel(s, lesson), 15f, pal.ink, 700, 2), lp(MATCH, WRAP, t = dp(2)))
+        return stepRow(dot, dotLp(), body)
+    }
+}

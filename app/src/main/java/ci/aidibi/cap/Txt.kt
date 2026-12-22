@@ -10,7 +10,10 @@ object Txt {
     const val TAB_PROGRESS = "التقدّم"
 
     // Home screen
-    const val TODAY_PLAN = "خطّة اليوم"
+    const val TODAY_PLAN = "مسار اليوم"
+    const val HELLO = "مرحباً"
+    const val GOAL_TODAY = "هدف اليوم"
+    const val STEP_MAKEUP = "تعويض"
     const val STEP_LESSON = "درس اليوم"
     const val STEP_SENTENCES = "جُمل يومك"
     const val STEP_MISSION = "مهمّة اليوم"
@@ -19,6 +22,29 @@ object Txt {
     const val STEP_TELL = "احكِ يومك"
     const val STEP_REVIEW = "مراجعة"
     const val GOAL_DONE = "أنجزتَ هدف اليوم"
+    /** Followed by the next step's name and a full stop. */
+    const val NEXT_NOW = "الجلسة التالية الآن: "
+    const val MAKEUP_FIRST = "يوم فائت: ابدأ بالتعويض."
+    const val SLOT_MORNING = "الصباح"
+    const val SLOT_NOON = "الظهر"
+    const val SLOT_EVENING = "المساء"
+    const val SLOT_WORK = "خلال العمل"
+    const val STEP_DONE = "تمّ"
+    const val STEP_NOW = "الآن"
+    const val START = "ابدأ"
+    const val MISSION_USED = "استعملتُها"
+    const val LISTEN_PHRASE = "استمع إلى الجملة"
+    const val SETTINGS = "الإعدادات"
+    const val SOON = "قريباً"
+
+    // What each step is, under its name on the card of the step to do now
+    const val HINT_MAKEUP = "لا درس جديد قبل تعويض جلسة الأمس"
+    const val HINT_LESSON = "قاعدة واحدة ومثالان من عملك"
+    const val HINT_SENTENCES = "قل ما ينتظرك اليوم، وخذ جملاً بالفرنسية"
+    const val HINT_LISTEN = "12 جملة من عملك"
+    const val HINT_TALK = "محادثة بصوتك على موقف من عملك"
+    const val HINT_TELL = "دقيقتان عن يومك، ثم النسخة الصحيحة"
+    const val HINT_REVIEW = "القوالب التي حان وقت مراجعتها"
 
     // Gemini errors
     const val GEMINI_BAD_KEY = "مفتاح Gemini غير صالح. غيّره من الإعدادات."
@@ -50,6 +76,30 @@ object Txt {
         else -> "تبقّى $n دقيقة"
     }
 
+    /** A number of minutes with the Arabic number agreement: دقيقة، دقيقتان، 3 دقائق، 11 دقيقة. */
+    fun minutes(n: Int): String = when {
+        n == 1 -> "دقيقة"
+        n == 2 -> "دقيقتان"
+        n in 3..10 -> "$n دقائق"
+        else -> "$n دقيقة"
+    }
+
+    /** A number of days with the Arabic number agreement: يوم واحد، يومان، 6 أيام، 11 يوماً. */
+    fun days(n: Int): String = when {
+        n == 1 -> "يوم واحد"
+        n == 2 -> "يومان"
+        n in 3..10 -> "$n أيام"
+        n >= 11 -> "$n يوماً"
+        else -> "$n يوم"
+    }
+
     fun dayName(d: LocalDate): String =
         listOf("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")[d.dayOfWeek.value - 1]
+
+    /** The month as said in the Levant, 1 = كانون الثاني. */
+    fun monthName(month: Int): String =
+        listOf(
+            "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران",
+            "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول",
+        )[month - 1]
 }

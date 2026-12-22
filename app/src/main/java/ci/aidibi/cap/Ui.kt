@@ -1,0 +1,209 @@
+package ci.aidibi.cap
+
+import android.app.Activity
+import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.PorterDuff
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * The colours of the app, for day and night (the plan's Global Constraints; the night values are lighter
+ * tints of the same hues on a dark ground). Dark follows the phone unless he chose light or dark in Settings.
+ */
+class Pal(ctx: Context) {
+    val night: Boolean = when (Prefs.dark(ctx)) {
+        1 -> false
+        2 -> true
+        else -> (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    }
+    private fun c(day: Long, dark: Long): Int = (if (night) dark else day).toInt()
+
+    val bg = c(0xFFF4F6FB, 0xFF10141D)          // ground
+    val card = c(0xFFFFFFFF, 0xFF1A2030)
+    val ink = c(0xFF18202F, 0xFFE9EDF6)
+    val quiet = c(0xFF5A6375, 0xFF9AA4B8)       // quiet ink
+    val line = c(0xFFE3E7F0, 0xFF2A3244)
+    /** The ring of a step still to come. */
+    val muted = c(0xFFCFD6E4, 0xFF3B4558)
+
+    val accent = c(0xFF2452D6, 0xFF8CA9F5)      // text, icons and buttons
+    val onAccent = c(0xFFFFFFFF, 0xFF0E1424)
+    val accentSoft = c(0xFFE8EEFD, 0xFF1E2A4A)
+    /** The goal card: the accent as a fill, white on it in both modes. */
+    val hero = c(0xFF2452D6, 0xFF2147BE)
+    val onHero = 0xFFFFFFFF.toInt()
+
+    val orange = 0xFFE8740C.toInt()               // the mission's fill, white text on it in both modes
+    val onOrange = 0xFFFFFFFF.toInt()
+    val orangeInk = c(0xFF8A4300, 0xFFF6B36E)   // orange text
+    val orangeSoft = c(0xFFFFF1E2, 0xFF3A2614)
+
+    val green = c(0xFF15803D, 0xFF5FD08F)
+    val onGreen = c(0xFFFFFFFF, 0xFF0D1A12)
+    val greenSoft = c(0xFFE5F6EC, 0xFF15301F)
+
+    val red = c(0xFFB42318, 0xFFF97066)         // text
+    val redFill = c(0xFFD92D20, 0xFFE5483D)
+    val redSoft = c(0xFFFDECEC, 0xFF3A1B1B)
+}
+
+/** The bundled fonts: IBM Plex Sans Arabic in four weights for Arabic, Inter (variable) for French. */
+object Fonts {
+    private val cache = HashMap<Int, Typeface>()
+    private fun get(ctx: Context, res: Int): Typeface = cache.getOrPut(res) { ctx.resources.getFont(res) }
+
+    fun arabic(ctx: Context, weight: Int): Typeface = get(
+        ctx,
+        when {
+            weight >= 700 -> R.font.ibm_plex_sans_arabic_bold
+            weight >= 600 -> R.font.ibm_plex_sans_arabic_semibold
+            weight >= 500 -> R.font.ibm_plex_sans_arabic_medium
+            else -> R.font.ibm_plex_sans_arabic_regular
+        },
+    )
+
+    fun inter(ctx: Context): Typeface = get(ctx, R.font.inter)
+}
+
+fun Context.dp(v: Float): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+fun Context.dp(v: Int): Int = dp(v.toFloat())
+fun Context.sp(v: Float): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics).toInt()
+
+const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+/** Margins are start/end, so they follow the right-to-left layout. */
+fun lp(w: Int, h: Int, weight: Float = 0f, l: Int = 0, t: Int = 0, r: Int = 0, b: Int = 0): LinearLayout.LayoutParams =
+    LinearLayout.LayoutParams(w, h, weight).apply { marginStart = l; topMargin = t; marginEnd = r; bottomMargin = b }
+
+fun shape(color: Int, radius: Float, strokeColor: Int = 0, strokeW: Int = 0): GradientDrawable = GradientDrawable().apply {
+    setColor(color)
+    cornerRadius = radius
+    if (strokeW > 0) setStroke(strokeW, strokeColor)
+}
+
+/** A circle of [color], with a ring of [strokeColor] inside its edge when [strokeW] > 0. */
+fun circle(color: Int, strokeColor: Int = 0, strokeW: Int = 0): GradientDrawable = GradientDrawable().apply {
+    shape = GradientDrawable.OVAL
+    setColor(color)
+    if (strokeW > 0) setStroke(strokeW, strokeColor)
+}
+
+fun alpha(color: Int, a: Int): Int = (color and 0x00FFFFFF) or (a shl 24)
+
+/** Call before super.onCreate: when he chose light or dark in Settings, the window follows it, not the phone. */
+fun Activity.applyLook() {
+    when (Prefs.dark(this)) {
+        1 -> setTheme(R.style.AppLight)
+        2 -> setTheme(R.style.AppDark)
+    }
+}
+
+/** System bars in the app's colours, with dark icons on the light theme and light icons on the dark one. */
+fun Activity.paintBars(pal: Pal, navColor: Int = pal.card) {
+    window.statusBarColor = pal.bg
+    window.navigationBarColor = navColor
+    @Suppress("DEPRECATION")
+    window.decorView.systemUiVisibility =
+        if (pal.night) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+}
+
+/** A line icon from res/drawable, in one colour. */
+fun Context.icon(res: Int, color: Int, size: Int = 20): ImageView = ImageView(this).apply {
+    setImageResource(res)
+    setColorFilter(color, PorterDuff.Mode.SRC_IN)
+    layoutParams = ViewGroup.LayoutParams(dp(size), dp(size))
+}
+
+/** Arabic text: IBM Plex Sans Arabic at [weight] (400, 500, 600 or 700), right to left, starting on the right. */
+fun Context.label(text: CharSequence, sp: Float, color: Int, weight: Int = 400, lines: Int = 1): TextView = TextView(this).apply {
+    this.text = text
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+    setTextColor(color)
+    typeface = Fonts.arabic(context, weight)
+    maxLines = lines
+    ellipsize = TextUtils.TruncateAt.END
+    layoutDirection = View.LAYOUT_DIRECTION_RTL
+    textDirection = View.TEXT_DIRECTION_RTL
+    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+    includeFontPadding = false // Plex Arabic's ascent already covers its marks
+}
+
+/**
+ * French content: Inter at [weight] (100 to 900), read left to right. It keeps the parent's alignment, so in the
+ * right-to-left screens it sits on the right like the artboards; set textAlignment for another side.
+ */
+fun Context.fr(text: CharSequence, sp: Float, color: Int, weight: Int = 400, lines: Int = Int.MAX_VALUE): TextView = TextView(this).apply {
+    this.text = text
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+    setTextColor(color)
+    typeface = Fonts.inter(context)
+    setFontVariationSettings("'wght' $weight, 'opsz' ${sp.coerceIn(14f, 32f)}")
+    maxLines = lines
+    ellipsize = TextUtils.TruncateAt.END
+    textDirection = View.TEXT_DIRECTION_LTR
+    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+    includeFontPadding = false
+}
+
+fun Context.column(pad: Int = 0): LinearLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(pad, pad, pad, pad)
+}
+
+fun Context.row(): LinearLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+}
+
+/** A rounded block: 14 dp corners and 12 dp padding, as the step cards of artboard 1. */
+fun Context.card(pal: Pal, color: Int = pal.card, radius: Int = 14, pad: Int = 12): LinearLayout =
+    column(dp(pad)).apply { background = shape(color, dp(radius).toFloat()) }
+
+/** A rounded fill that ripples in its ink when touched, even when the fill is transparent. */
+fun Context.ripple(fill: Int, ink: Int, radius: Int): RippleDrawable {
+    val r = dp(radius).toFloat()
+    return RippleDrawable(ColorStateList.valueOf(alpha(ink, 60)), shape(fill, r), shape(0xFFFFFFFF.toInt(), r))
+}
+
+/** A filled button made of a TextView: 44 dp high, 12 dp corners, bold, with a ripple of its ink. */
+fun Context.pill(text: String, fill: Int, ink: Int, sp: Float = 14f, radius: Int = 12): TextView = label(text, sp, ink, 700).apply {
+    gravity = Gravity.CENTER
+    textAlignment = View.TEXT_ALIGNMENT_CENTER
+    minHeight = dp(44)
+    setPadding(dp(18), 0, dp(18), 0)
+    background = ripple(fill, ink, radius)
+    isClickable = true
+    isFocusable = true
+}
+
+/** A square button holding one icon, for a speaker or a gear. */
+fun Context.iconButton(res: Int, fill: Int, ink: Int, desc: String, box: Int = 44, glyph: Int = 20, radius: Int = 12): LinearLayout = LinearLayout(this).apply {
+    gravity = Gravity.CENTER
+    background = ripple(fill, ink, radius)
+    contentDescription = desc
+    isClickable = true
+    isFocusable = true
+    addView(icon(res, ink, glyph), LinearLayout.LayoutParams(dp(glyph), dp(glyph)))
+    layoutParams = ViewGroup.LayoutParams(dp(box), dp(box))
+}
+
+/** A track with a fill from the start side: the share of the day's goal. */
+fun Context.meter(share: Float, color: Int, track: Int, h: Int = 8): LinearLayout = LinearLayout(this).apply {
+    val s = share.coerceIn(0f, 1f)
+    background = shape(track, dp(h).toFloat())
+    clipToOutline = true
+    weightSum = 1f
+    addView(View(context).apply { background = shape(color, dp(h).toFloat()) }, LinearLayout.LayoutParams(0, dp(h), if (s > 0f) s.coerceAtLeast(0.02f) else 0f))
+}
