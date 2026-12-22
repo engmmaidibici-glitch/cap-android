@@ -30,6 +30,17 @@ object Txt {
     const val GEMINI_NO_MODEL = "لم يُعثر على نموذج Gemini مناسب لهذا المفتاح."
     const val GEMINI_NO_AUDIO = "لم يُرسل Gemini أي صوت. أعد المحاولة."
 
+    // Claude errors
+    const val CLAUDE_NO_KEY = "لا يوجد مفتاح Claude. أضِفه من الإعدادات."
+    const val CLAUDE_BAD_KEY = "مفتاح Claude غير صالح أو منتهي، غيّره من الإعدادات"
+    /** 429: too many requests or no credit left; the API does not always tell which. */
+    const val CLAUDE_LIMIT = "طلبات كثيرة على مفتاح Claude أو نفد الرصيد. حاول بعد قليل، وإن تكرّر الخطأ فتحقّق من رصيد المفتاح."
+    const val CLAUDE_NO_CREDIT = "نفد رصيد Claude. اشحن الرصيد في Claude Console ثم أعد المحاولة."
+    const val CLAUDE_BUSY = "خدمة Claude مشغولة الآن، حاول بعد قليل"
+    /** Followed by the HTTP status code. */
+    const val CLAUDE_ERROR = "تعذّر الطلب من Claude، رمز الخطأ"
+    const val CLAUDE_BAD_ANSWER = "ردّ Claude غير مفهوم. أعد المحاولة."
+
     /** What is left of today's goal, with the Arabic number agreement. */
     fun minutesLeft(n: Int): String = when {
         n <= 0 -> GOAL_DONE
