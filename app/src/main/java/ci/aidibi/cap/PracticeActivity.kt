@@ -173,7 +173,7 @@ abstract class PracticeActivity : Activity() {
         val d = db.day(day)
         db.saveDay(d.copy(practiceSec = d.practiceSec + add, doneSteps = d.doneSteps + step.name, lessonId = lessonId ?: d.lessonId))
         Reminders.stepDone(this)
-        if (LocalDate.now().dayOfWeek == DayOfWeek.SUNDAY) SyncJob.run(this)
+        if (LocalDate.now().dayOfWeek == DayOfWeek.SUNDAY) SyncJob.run(this, force = true) // current before the night's review
     }
 
     /**
