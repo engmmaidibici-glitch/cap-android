@@ -12,6 +12,7 @@ object Wav {
     const val RATE = 16000
     private const val THRESHOLD = 500
     private const val MIN_SPEECH_SEC = 0.7
+    private const val MIN_LOUD_SEC = 0.3
 
     /** A WAV file (44-byte header, PCM, mono, 16-bit, little-endian) holding the samples. */
     fun wrap(pcm: ShortArray, rate: Int = RATE): ByteArray {
@@ -32,8 +33,19 @@ object Wav {
 
     fun seconds(pcm: ShortArray, rate: Int = RATE): Double = pcm.size.toDouble() / rate
 
-    /** At least 0.7 s between the first and the last sound: a tap or a silent recording is not. */
-    fun isUsable(pcm: ShortArray, rate: Int = RATE): Boolean = seconds(trim(pcm, rate), rate) >= MIN_SPEECH_SEC
+    /**
+     * At least 0.7 s between the first and the last sound, of which at least 0.3 s in windows with
+     * sound: a tap, a silent recording or two button clicks far apart are not.
+     */
+    fun isUsable(pcm: ShortArray, rate: Int = RATE): Boolean =
+        seconds(trim(pcm, rate), rate) >= MIN_SPEECH_SEC && loudSeconds(pcm, rate) >= MIN_LOUD_SEC
+
+    /** Number of speech windows times the window length. */
+    private fun loudSeconds(pcm: ShortArray, rate: Int): Double {
+        val window = window(rate)
+        val loud = (pcm.indices step window).count { isSpeech(pcm, it, minOf(it + window, pcm.size), THRESHOLD) }
+        return (loud * window).toDouble() / rate
+    }
 
     /** Silences of at least [minGapSec] with speech on both sides. */
     fun pauses(pcm: ShortArray, rate: Int = RATE, minGapSec: Double = 1.0, threshold: Int = THRESHOLD): Int {

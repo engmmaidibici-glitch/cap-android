@@ -13,6 +13,7 @@ class WavTest {
     @Test fun countsInnerPausesOnly() { assertEquals(2, Wav.pauses(silence(2.0) + tone(1.0) + silence(1.5) + tone(1.0) + silence(1.2) + tone(0.5) + silence(3.0))) }
     @Test fun trimDropsEdges() { assertEquals(1.0, Wav.seconds(Wav.trim(silence(1.0) + tone(1.0) + silence(1.0))), 0.05) }
     @Test fun shortToneInsideSilenceIsNotUsable() { assertFalse(Wav.isUsable(silence(1.0) + tone(0.3) + silence(0.7))) }
+    @Test fun twoClicksAreNotUsable() { assertFalse(Wav.isUsable(silence(1.0) + tone(0.02) + silence(1.0) + tone(0.02) + silence(1.0))) }
     @Test fun headerFieldsAndSamplesAreLittleEndian() {
         val b = Wav.wrap(shortArrayOf(0x0102, -2), 8000)
         val h = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN)
