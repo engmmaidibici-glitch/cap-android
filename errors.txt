@@ -1,0 +1,17 @@
+24:> Task :app:compileReleaseKotlin FAILED
+25:e: file:///home/runner/work/cap-android/cap-android/app/src/main/java/ci/aidibi/cap/PracticeActivity.kt:28:18 Conflicting import, imported name 'DayOfWeek' is ambiguous
+26:e: file:///home/runner/work/cap-android/cap-android/app/src/main/java/ci/aidibi/cap/PracticeActivity.kt:30:18 Conflicting import, imported name 'DayOfWeek' is ambiguous
+27-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1797910971624.json
+28-
+29-FAILURE: Build failed with an exception.
+30-
+31:* What went wrong:
+32-Execution failed for task ':app:compileReleaseKotlin'.
+33-> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+34-   > Compilation error. See log for more details
+35-
+36-* Try:
+37-> Run with --info or --debug option to get more log output.
+--
+289:BUILD FAILED in 23s
+290-18 actionable tasks: 18 executed
