@@ -110,10 +110,6 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
         if (writableDatabase.update("days", v, "date = ?", arrayOf(d.date.toString())) == 0) writableDatabase.insert("days", null, v)
     }
 
-    /** The earliest day with anything stored, if any. */
-    fun firstStoredDay(): LocalDate? =
-        query("SELECT date FROM days ORDER BY date LIMIT 1") { LocalDate.parse(it.getString(0)) }.firstOrNull()
-
     // cards
     fun cards(): List<Card> =
         query("SELECT chunk_id, box, due FROM cards") { Card(it.getString(0), it.getInt(1), LocalDate.parse(it.getString(2))) }

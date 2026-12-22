@@ -6,18 +6,21 @@ import java.time.temporal.IsoFields
 import java.util.Locale
 
 /**
- * The 7 days ending on one date. [minutesPerDay] is oldest first. [wpmDelta] and [pausesPerMinDeltaPct]
- * compare with the 7 days before, and are 0 when there is nothing to compare.
+ * The 7 days ending on one date. [minutesPerDay] is oldest first. [wpm] and [pausesPerMin] are null without any
+ * speech. [wpmDelta] and [pausesPerMinDeltaPct] compare with the 7 days before, and are null, never 0, when
+ * there is nothing to compare.
  */
 data class Week(
     val minutesPerDay: List<Int>,
     val total: Int,
     val daysMet: Int,
-    val wpm: Int,
-    val wpmDelta: Int,
-    val pausesPerMinDeltaPct: Int,
+    val wpm: Int?,
+    val wpmDelta: Int?,
+    val pausesPerMinDeltaPct: Int?,
     val missionsUsed: Int,
     val missionsGiven: Int,
+    val spokenMinutes: Double,
+    val pausesPerMin: Double?,
 )
 
 /** The progress numbers, all from the stored days. Pure, so it is tested on the JVM. */
@@ -26,9 +29,9 @@ object Stats {
 
     /**
      * The week ending on [end]; [days] may hold any dates, and needs the 14 up to [end] for the deltas. A mission
-     * is given each day from [firstDay] on (the earliest day in [days] when not passed).
+     * is given each day from [firstDay], the day the app was first opened.
      */
-    fun week(days: List<DayLog>, end: LocalDate, firstDay: LocalDate? = null): Week {
+    fun week(days: List<DayLog>, end: LocalDate, firstDay: LocalDate): Week {
         val now = window(days, end)
         val before = window(days, end.minusDays(DAYS))
         val byDate = now.associateBy { it.date }
@@ -38,31 +41,36 @@ object Stats {
         val wpm0 = wpm(before)
         val p = pausesPerMin(now)
         val p0 = pausesPerMin(before)
-        val first = firstDay ?: days.minOfOrNull { it.date }
-        val start = if (first == null || first < from) from else first
+        val start = maxOf(firstDay, from)
         return Week(
             minutesPerDay = minutes,
             total = minutes.sum(),
             daysMet = minutes.count { it >= DayPlan.TARGET_MIN },
-            wpm = wpm ?: 0,
-            wpmDelta = if (wpm == null || wpm0 == null) 0 else wpm - wpm0,
-            pausesPerMinDeltaPct = if (p == null || p0 == null || p0 == 0.0) 0 else Math.round(100 * (p - p0) / p0).toInt(),
+            wpm = wpm,
+            wpmDelta = if (wpm == null || wpm0 == null) null else wpm - wpm0,
+            // No percentage of a week without pauses.
+            pausesPerMinDeltaPct = if (p == null || p0 == null || p0 == 0.0) null else Math.round(100 * (p - p0) / p0).toInt(),
             missionsUsed = now.count { it.missionUsed },
             missionsGiven = maxOf(0L, ChronoUnit.DAYS.between(start, end) + 1).toInt(),
+            spokenMinutes = tenth(now.sumOf { it.spokenSec } / 60.0),
+            pausesPerMin = p?.let { tenth(it) },
         )
     }
 
-    /** Whether the words per minute have something to compare with: speech in this week and in the one before. */
-    fun hasSpeechBothWeeks(days: List<DayLog>, end: LocalDate): Boolean =
-        wpm(window(days, end)) != null && wpm(window(days, end.minusDays(DAYS))) != null
-
-    /** Whether the pauses can be compared: speech in both weeks, and pauses in the earlier one. */
-    fun hasPauseBase(days: List<DayLog>, end: LocalDate): Boolean =
-        hasSpeechBothWeeks(days, end) && window(days, end.minusDays(DAYS)).sumOf { it.pauses } > 0
+    /**
+     * The missions of [w] that are really missed, as seen on [end] while it is today: today's mission is still
+     * open until the day is over, so it does not count.
+     */
+    fun missed(w: Week, days: List<DayLog>, end: LocalDate): Int {
+        val open = days.none { it.date == end && it.missionUsed }
+        return maxOf(0, w.missionsGiven - w.missionsUsed - if (open) 1 else 0)
+    }
 
     /** The ISO week of [d], such as "2026-W52". */
     fun weekId(d: LocalDate): String =
         String.format(Locale.ROOT, "%d-W%02d", d.get(IsoFields.WEEK_BASED_YEAR), d.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR))
+
+    private fun tenth(x: Double): Double = Math.round(x * 10) / 10.0
 
     private fun window(days: List<DayLog>, end: LocalDate): List<DayLog> {
         val from = end.minusDays(DAYS - 1)

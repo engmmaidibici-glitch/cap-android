@@ -43,7 +43,7 @@ class ProgressScreen(
         val cards = listOf(
             levelCard(teacher),
             weekCard(week),
-            tiles(week, Stats.hasSpeechBothWeeks(days, today), Stats.hasPauseBase(days, today)),
+            tiles(week, Stats.missed(week, days, today)),
             noteCard(teacher.note),
             testsCard(),
         )
@@ -89,7 +89,7 @@ class ProgressScreen(
         return c
     }
 
-    private fun tiles(w: Week, speechCompared: Boolean, pausesCompared: Boolean): View {
+    private fun tiles(w: Week, missed: Int): View {
         val r = ctx.row().apply {
             gravity = Gravity.TOP
             isBaselineAligned = false
@@ -106,34 +106,34 @@ class ProgressScreen(
             r.addView(c, lp(0, MATCH, 1f, l = if (r.childCount == 0) 0 else dp(8)))
         }
 
-        val wpmLine = when {
-            !speechCompared -> Txt.NO_COMPARISON
-            w.wpmDelta == 0 -> Txt.SAME
-            else -> signed(w.wpmDelta, "")
+        val delta = w.wpmDelta
+        val wpmLine = when (delta) {
+            null -> Txt.NO_COMPARISON
+            0 -> Txt.SAME
+            else -> signed(delta, "")
         }
         val wpmColor = when {
-            !speechCompared || w.wpmDelta == 0 -> pal.quiet
-            w.wpmDelta > 0 -> pal.green
+            delta == null || delta == 0 -> pal.quiet
+            delta > 0 -> pal.green
             else -> pal.red
         }
-        tile(if (w.wpm > 0) ltr(w.wpm.toString()) else NONE, Txt.WPM, wpmLine, wpmColor)
+        tile(w.wpm?.let { ltr(it.toString()) } ?: NONE, Txt.WPM, wpmLine, wpmColor)
 
         // Fewer pauses is better: down is green.
         val p = w.pausesPerMinDeltaPct
         val pauseLine = when {
-            !pausesCompared -> Txt.NO_COMPARISON
+            p == null -> Txt.NO_COMPARISON
             p < 0 -> Txt.BETTER
             p > 0 -> Txt.WORSE
             else -> Txt.SAME
         }
         val pauseColor = when {
-            !pausesCompared || p == 0 -> pal.quiet
+            p == null || p == 0 -> pal.quiet
             p < 0 -> pal.green
             else -> pal.red
         }
-        tile(if (pausesCompared) signed(p, "%") else NONE, Txt.PAUSES, pauseLine, pauseColor)
+        tile(p?.let { signed(it, "%") } ?: NONE, Txt.PAUSES, pauseLine, pauseColor)
 
-        val missed = w.missionsGiven - w.missionsUsed
         tile(
             ltr("${w.missionsUsed} / ${w.missionsGiven}"),
             Txt.MISSIONS,

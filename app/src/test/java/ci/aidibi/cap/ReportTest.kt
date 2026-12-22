@@ -3,10 +3,11 @@ package ci.aidibi.cap
 import java.time.LocalDate
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReportTest {
-    private val week = Week(listOf(32, 30, 35, 30, 26, 33, 8), 194, 5, 54, 6, -12, 5, 7)
+    private val week = Week(listOf(32, 30, 35, 30, 26, 33, 8), 194, 5, 54, 6, -12, 5, 7, 21.5, 3.4)
     private val date = LocalDate.of(2026, 12, 20)
     private val doubt = "«on a fini les levés» → «on a fini les relevés» ? reconnaissance vocale"
     private val rows = listOf(
@@ -41,7 +42,9 @@ class ReportTest {
         assertEquals(5, o.getInt("daysMet"))
         assertEquals(54, o.getJSONObject("wpm").getInt("value"))
         assertEquals(6, o.getJSONObject("wpm").getInt("delta"))
+        assertEquals(21.5, o.getJSONObject("wpm").getDouble("spokenMinutes"), 0.0)
         assertEquals(-12, o.getJSONObject("pauses").getInt("perMinDeltaPct"))
+        assertEquals(3.4, o.getJSONObject("pauses").getDouble("perMin"), 0.0)
         assertEquals(5, o.getJSONObject("missions").getInt("used"))
         assertEquals(7, o.getJSONObject("missions").getInt("given"))
     }
@@ -70,8 +73,24 @@ class ReportTest {
         assertEquals("bonjour, cette semaine \"nous\" avons\nmangé", t.getString("transcript"))
     }
 
-    @Test fun anEmptyWeekStillHasEveryList() {
-        val o = JSONObject(Report.weekly("2026-W52", Week(List(7) { 0 }, 0, 0, 0, 0, 0, 0, 7), emptyList(), emptyList(), emptyList(), emptyList()))
+    private fun bare(w: Week) = JSONObject(Report.weekly("2026-W52", w, emptyList(), emptyList(), emptyList(), emptyList()))
+
+    @Test fun nothingToCompareIsNullNotZero() {
+        val o = bare(week.copy(wpmDelta = null, pausesPerMinDeltaPct = null))
+        assertEquals(54, o.getJSONObject("wpm").getInt("value"))
+        assertTrue(o.getJSONObject("wpm").has("delta"))
+        assertTrue(o.getJSONObject("wpm").isNull("delta"))
+        assertTrue(o.getJSONObject("pauses").has("perMinDeltaPct"))
+        assertTrue(o.getJSONObject("pauses").isNull("perMinDeltaPct"))
+    }
+
+    @Test fun anEmptyWeekStillHasEveryListAndNoFalseNumbers() {
+        val o = bare(Week(List(7) { 0 }, 0, 0, null, null, null, 0, 7, 0.0, null))
+        for ((obj, key) in listOf("wpm" to "value", "wpm" to "delta", "pauses" to "perMinDeltaPct", "pauses" to "perMin")) {
+            assertTrue("$obj.$key", o.getJSONObject(obj).has(key))
+            assertTrue("$obj.$key", o.getJSONObject(obj).isNull(key))
+        }
+        assertEquals(0.0, o.getJSONObject("wpm").getDouble("spokenMinutes"), 0.0)
         for (k in listOf("corrections", "toCheck", "raconte", "tests")) assertEquals(0, o.getJSONArray(k).length())
     }
 }
