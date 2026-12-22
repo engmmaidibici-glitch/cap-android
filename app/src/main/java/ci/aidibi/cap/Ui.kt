@@ -43,6 +43,9 @@ class Pal(ctx: Context) {
     val accent = c(0xFF2452D6, 0xFF8CA9F5)      // text, icons and buttons
     val onAccent = c(0xFFFFFFFF, 0xFF0E1424)
     val accentSoft = c(0xFFE8EEFD, 0xFF1E2A4A)
+    /** A day under the goal on «التقدّم», and the edge of the teacher's note. */
+    val pale = c(0xFFAFC2F5, 0xFF3D4F80)
+    val noteLine = c(0xFFC9D6FB, 0xFF2F4070)
     /** The goal card: the accent as a fill, white on it in both modes. */
     val hero = c(0xFF2452D6, 0xFF2147BE)
     val onHero = 0xFFFFFFFF.toInt()

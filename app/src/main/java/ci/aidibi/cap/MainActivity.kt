@@ -24,6 +24,7 @@ class MainActivity : Activity() {
     private var tab = 0
     private var lex = LexState()
     private var voice: Voice? = null
+    private val player: Player by lazy { Player(this) } // the recordings on «التقدّم»
     private var gemini: Gemini? = null
 
     override fun onCreate(b: Bundle?) {
@@ -97,6 +98,7 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        player.stop()
         content.removeAllViews()
         // On a wide screen (an unfolded phone, landscape) the page stays readable and centred.
         val wide = resources.displayMetrics.widthPixels > dp(680)
@@ -111,7 +113,7 @@ class MainActivity : Activity() {
         val page = when (tab) {
             0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed, ::speak).build()
             1 -> TalkTab(this, pal, bundle, ::openTalk).build()
-            else -> placeholder(Txt.TAB_PROGRESS)
+            else -> ProgressScreen(this, pal, db, player).build()
         }
         content.addView(ScrollView(this).apply {
             isFillViewport = true
@@ -144,13 +146,6 @@ class MainActivity : Activity() {
         item(1, R.drawable.ic_chat, Txt.TAB_TALK)
         item(2, R.drawable.ic_book, Txt.TAB_WORDS)
         item(3, R.drawable.ic_chart, Txt.TAB_PROGRESS)
-    }
-
-    /** The progress tab until Task 12 builds it: the title as on their artboards, and «قريباً». */
-    private fun placeholder(title: String): View = column().apply {
-        setPadding(dp(16), dp(20), dp(16), dp(10))
-        addView(label(title, 24f, pal.ink, 700), lp(MATCH, WRAP))
-        addView(label(Txt.SOON, 15f, pal.quiet, 500), lp(MATCH, WRAP, t = dp(12)))
     }
 
     /** «ابدأ»: each step to its screen. */
@@ -201,6 +196,7 @@ class MainActivity : Activity() {
 
     /** Stops any sound, keeps the Gemini models found, and lets go of the voice; the next tap builds it again from Prefs. */
     private fun quiet() {
+        player.stop()
         gemini?.let { Prefs.saveModels(this, it) }
         voice?.release()
         voice = null

@@ -184,6 +184,39 @@ object Txt {
     const val SOURCE_TEST = "الاختبار"
     const val SOURCE_MEETING = "اجتماع"
 
+    // Progress (artboard 6)
+    const val LEVEL_EST = "المستوى التقديري"
+    const val LEVEL_HINT = "تقدير يُحدَّث كل شهر بعد اختبار الحديث."
+    const val DAILY_GOAL = "الهدف: 30 دقيقة يومياً"
+    const val WPM = "كلمة في الدقيقة"
+    const val PAUSES = "التوقّفات"
+    const val MISSIONS = "المهمّات"
+    const val BETTER = "أفضل"
+    const val WORSE = "أسوأ"
+    const val SAME = "بلا تغيّر"
+    const val NO_COMPARISON = "لا مقارنة بعد"
+    const val NONE_MISSED = "لم يفتك شيء"
+    const val TEACHER_NOTE = "ملاحظة الأستاذ"
+    const val NO_NOTE = "لا ملاحظة بعد. تصل بعد مراجعة مساء الأحد."
+    const val TESTS_TITLE = "اختبارات الأحد"
+    const val NO_TESTS = "لا اختبار بعد. اختبارك الأول يوم الأحد."
+    const val NOT_COUNTED = "لم تُعدّ كلماته بعد"
+    const val PLAY = "استمع"
+    const val STOP_PLAY = "إيقاف"
+    const val NOT_PLAYABLE = "تعذّرت قراءته"
+
+    fun target(level: String): String = "الهدف: $level"
+
+    /** «194 دقيقة هذا الأسبوع»، with the Arabic number agreement. */
+    fun weekTotal(n: Int): String = (if (n == 0) "0 دقيقة" else minutes(n)) + " هذا الأسبوع"
+
+    fun missed(n: Int): String = "فاتتك $n"
+
+    fun perMinute(n: Int): String = "$n كلمة في الدقيقة"
+
+    /** The two letters under a day's bar. */
+    fun dayInitial(d: LocalDate): String = listOf("إث", "ثل", "أر", "خم", "جم", "سب", "أح")[d.dayOfWeek.value - 1]
+
     /** «3 / 12» */
     fun position(n: Int, of: Int): String = "\u2066$n / $of\u2069"
 

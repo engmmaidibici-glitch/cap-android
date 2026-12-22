@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** Bump on every schema change. */
-private const val DB_VERSION = 3
+private const val DB_VERSION = 4
 
 /** What was done on one day. [doneSteps] holds step names such as "LESSON" or "TALK". */
 data class DayLog(
@@ -27,8 +27,11 @@ data class DayLog(
 /** One stored line of a session: [fromMe] is him; [ar] is the other side's Arabic ("" for his lines). */
 data class TurnRow(val fromMe: Boolean, val fr: String, val ar: String, val unclear: List<String>)
 
-/** A Sunday test: its recording (a path under filesDir), the French words heard, the seconds of speech and the pauses. */
-data class TestRow(val date: LocalDate, val audioFile: String, val words: Int, val seconds: Int, val pauses: Int)
+/**
+ * A Sunday test: its recording (a path under filesDir), the French words heard, the seconds of speech, the pauses
+ * and what was heard ("" until it is sent).
+ */
+data class TestRow(val date: LocalDate, val audioFile: String, val words: Int, val seconds: Int, val pauses: Int, val transcript: String = "")
 
 /** The sentences to listen to on [date] (chunk ids in order) and those already repeated. */
 data class ListenDay(val date: LocalDate, val lessonId: Int, val ids: List<String>, val counted: Set<String>)
@@ -47,7 +50,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
         db.execSQL("CREATE TABLE turns (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, from_me INTEGER NOT NULL, fr TEXT NOT NULL, ar TEXT NOT NULL, audio_file TEXT, unclear TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE TABLE points (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, said_fr TEXT NOT NULL, better_fr TEXT NOT NULL, why_ar TEXT NOT NULL, unsure INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE missions (date TEXT PRIMARY KEY, chunk_id TEXT NOT NULL, used_ts INTEGER)")
-        db.execSQL("CREATE TABLE tests (date TEXT PRIMARY KEY, audio_file TEXT NOT NULL, words INTEGER NOT NULL, seconds INTEGER NOT NULL, pauses INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE tests (date TEXT PRIMARY KEY, audio_file TEXT NOT NULL, words INTEGER NOT NULL, seconds INTEGER NOT NULL, pauses INTEGER NOT NULL, transcript TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE TABLE teacher (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL)")
         db.execSQL("CREATE TABLE raconte (date TEXT PRIMARY KEY, heard_fr TEXT NOT NULL, better_fr TEXT NOT NULL)")
         db.execSQL("CREATE TABLE listen_day (date TEXT PRIMARY KEY, lesson_id INTEGER NOT NULL, ids TEXT NOT NULL, counted TEXT NOT NULL DEFAULT '')")
@@ -106,6 +109,10 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
         // Updated in place, so that makeup_done, which DayLog does not carry, is kept.
         if (writableDatabase.update("days", v, "date = ?", arrayOf(d.date.toString())) == 0) writableDatabase.insert("days", null, v)
     }
+
+    /** The earliest day with anything stored, if any. */
+    fun firstStoredDay(): LocalDate? =
+        query("SELECT date FROM days ORDER BY date LIMIT 1") { LocalDate.parse(it.getString(0)) }.firstOrNull()
 
     // cards
     fun cards(): List<Card> =
@@ -190,6 +197,14 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
         })
     }
 
+    /** The corrections and doubts of the sessions counted for [from] to [to], both included, oldest first. */
+    fun pointsBetween(from: LocalDate, to: LocalDate): List<PointRow> =
+        query(
+            "SELECT p.said_fr, p.better_fr, p.why_ar, p.unsure FROM points p JOIN sessions s ON s.id = p.session_id " +
+                "WHERE s.date BETWEEN ? AND ? ORDER BY s.date, p.id",
+            from.toString(), to.toString(),
+        ) { PointRow(Point(it.getString(0), it.getString(1), it.getString(2)), it.getInt(3) != 0) }
+
     // missions
     /** The chunk id of the mission given on [date], if one was. */
     fun missionFor(date: LocalDate): String? =
@@ -220,6 +235,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
         put("words", t.words)
         put("seconds", t.seconds)
         put("pauses", t.pauses)
+        put("transcript", t.transcript)
     })
 
     fun test(date: LocalDate): TestRow? =
@@ -228,9 +244,9 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
     /** Every test, oldest first. */
     fun tests(): List<TestRow> = query("SELECT $testCols FROM tests ORDER BY date") { readTest(it) }
 
-    private val testCols = "date, audio_file, words, seconds, pauses"
+    private val testCols = "date, audio_file, words, seconds, pauses, transcript"
 
-    private fun readTest(c: Cursor) = TestRow(LocalDate.parse(c.getString(0)), c.getString(1), c.getInt(2), c.getInt(3), c.getInt(4))
+    private fun readTest(c: Cursor) = TestRow(LocalDate.parse(c.getString(0)), c.getString(1), c.getInt(2), c.getInt(3), c.getInt(4), c.getString(5))
 
     // raconte
     /** The evening story of [date]: what Gemini heard and Claude's better version, read by the next morning's Mon jour. */
@@ -243,6 +259,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
     /** (heardFr, betterFr) of [date], or null when he told no story that evening. */
     fun raconteFor(date: LocalDate): Pair<String, String>? =
         query("SELECT heard_fr, better_fr FROM raconte WHERE date = ?", date.toString()) { it.getString(0) to it.getString(1) }.firstOrNull()
+
+    /** The better versions of the stories told from [from] to [to], both included, oldest first. */
+    fun raconteBetween(from: LocalDate, to: LocalDate): List<StoryLine> =
+        query("SELECT date, better_fr FROM raconte WHERE date BETWEEN ? AND ? ORDER BY date", from.toString(), to.toString()) {
+            StoryLine(LocalDate.parse(it.getString(0)), it.getString(1))
+        }
 
     // listening
     fun listenDay(date: LocalDate): ListenDay? =

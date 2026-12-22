@@ -449,9 +449,9 @@ class RaconteActivity : PracticeActivity() {
         if (!test) run(Job.Better(text))
     }
 
-    /** The test's word count in its row, and its transcript as a session of two lines for the weekly review. */
+    /** The test's word count and transcript in its row, and the transcript as a session of two lines for the weekly review. */
     private fun counted(text: String, words: Int) {
-        db.test(day)?.let { db.saveTest(it.copy(words = words)) }
+        db.test(day)?.let { db.saveTest(it.copy(words = words, transcript = text)) }
         if (text.isNotEmpty()) {
             val id = db.newSession(Db.KIND_TEST, examiner.id, day)
             db.addTurn(id, false, examiner.openingFr, "", null, emptyList())

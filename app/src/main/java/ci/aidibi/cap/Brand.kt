@@ -6,4 +6,6 @@ object Brand {
     const val APP_TAGLINE = "Garde le cap"
     /** The help button of the conversation (artboard 3), with «قُلها بالعربية» under it. */
     const val SOS = "SOS"
+    /** Who writes the weekly note on «التقدّم». */
+    const val TEACHER = "Claude"
 }
