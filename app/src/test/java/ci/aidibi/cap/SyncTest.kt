@@ -134,6 +134,16 @@ class SyncTest {
     }
 
     @Test
+    fun unaskedSyncRunsAtMostEveryTenMinutes() {
+        val last = 1_000_000_000L
+        assertTrue(SyncReq.due(last, 0))
+        assertFalse(SyncReq.due(last, last))
+        assertFalse(SyncReq.due(last + 599_999, last))
+        assertTrue(SyncReq.due(last + 600_000, last))
+        assertTrue(SyncReq.due(last - 1, last)) // the clock was set back
+    }
+
+    @Test
     fun keyWarningStartsSevenDaysBefore() {
         val today = LocalDate.of(2026, 12, 21)
         assertNull(HomeModel.keyWarningDays(null, today))

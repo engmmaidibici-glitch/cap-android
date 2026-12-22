@@ -72,6 +72,10 @@ object Prefs {
         if (v.isBlank()) sp(ctx).edit().remove("data_repo").apply() else put(ctx, "data_repo", v.trim())
     }
 
+    /** When the last sync started, in epoch milliseconds; 0 when none did. */
+    fun lastSync(ctx: Context): Long = sp(ctx).getLong("last_sync", 0L)
+    fun setLastSync(ctx: Context, v: Long) { sp(ctx).edit().putLong("last_sync", v).apply() }
+
     /** The hash of the report last uploaded for [weekId], "" when none was. */
     fun reportHash(ctx: Context, weekId: String): String = str(ctx, "report_hash_$weekId")
     fun setReportHash(ctx: Context, weekId: String, v: String) = put(ctx, "report_hash_$weekId", v)

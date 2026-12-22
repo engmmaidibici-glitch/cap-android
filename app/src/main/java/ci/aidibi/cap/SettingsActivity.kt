@@ -291,7 +291,7 @@ class SettingsActivity : Activity() {
         syncing = true
         syncLine = Txt.SYNCING
         render()
-        SyncJob.run(this) { failed ->
+        SyncJob.run(this, force = true) { failed ->
             syncing = false
             syncLine = if (failed == null) Txt.SYNC_DONE else "${Txt.SYNC_FAILED}: $failed"
             if (!isDestroyed) render()

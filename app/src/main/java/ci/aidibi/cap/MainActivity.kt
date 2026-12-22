@@ -41,7 +41,6 @@ class MainActivity : Activity() {
         build()
         Reminders.schedule(this)
         askToNotify()
-        SyncJob.run(this)
     }
 
     /** Once, on the first start (Android 13+). Refused, the app works the same and the widget is the signal. */
@@ -60,6 +59,8 @@ class MainActivity : Activity() {
         }
         render()
         Widget.update(this) // after render, which may have just given today's mission
+        // Here, not in onCreate: the launcher, widget and reminders resume a screen that may be days old.
+        SyncJob.run(this)
     }
 
     override fun onPause() {

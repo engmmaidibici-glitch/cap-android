@@ -97,6 +97,8 @@ abstract class PracticeActivity : Activity() {
         gemini = Prefs.gemini(this)
         voice = Voice(this, gemini)
         paintBars(pal)
+        // Before each session: it downloads on its own thread, and the screen uses the saved teacher file meanwhile.
+        SyncJob.run(this)
     }
 
     override fun onSaveInstanceState(out: Bundle) {

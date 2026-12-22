@@ -12,6 +12,14 @@ import java.util.Base64
 
 /** The bodies of GitHub's contents API and the other pure decisions of the sync. */
 object SyncReq {
+    private const val EVERY_MS = 10 * 60 * 1000L
+
+    /**
+     * Whether an unasked sync may run at [now], the last one having started at [last] (0: never): at most
+     * one in 10 minutes. A [last] ahead of the clock (it was set back) does not hold it.
+     */
+    fun due(now: Long, last: Long): Boolean = last <= 0 || now < last || now - last >= EVERY_MS
+
     /** [sha]: the file's current one when it is replaced, null when it is new. */
     fun putBody(content: ByteArray, message: String, sha: String?): String {
         val o = JSONObject().put("message", message).put("content", Base64.getEncoder().encodeToString(content))
@@ -136,12 +144,18 @@ object SyncJob {
     private var again = false
     private val waiting = mutableListOf<(String?) -> Unit>()
 
-    fun run(ctx: Context) = run(ctx, null)
-
-    /** [done] gets null when all went well, else the reason in Arabic. */
-    fun run(ctx: Context, done: ((String?) -> Unit)?) {
+    /**
+     * Starts a sync and returns at once. Without [force] it does nothing within 10 minutes of the last one
+     * (see [SyncReq.due]). [done] gets null when all went well, else the reason in Arabic.
+     */
+    fun run(ctx: Context, force: Boolean = false, done: ((String?) -> Unit)? = null) {
         val app = ctx.applicationContext
+        // Without a token nothing is sent, and the time is not taken: the first sync after it is pasted runs.
+        if (!force && Prefs.githubToken(app).isBlank()) return
         synchronized(this) {
+            val now = System.currentTimeMillis()
+            if (!force && !SyncReq.due(now, Prefs.lastSync(app))) return
+            Prefs.setLastSync(app, now)
             if (done != null) waiting.add(done)
             if (running) {
                 again = true
