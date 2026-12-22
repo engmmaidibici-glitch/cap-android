@@ -22,6 +22,7 @@ class MainActivity : Activity() {
     private lateinit var nav: LinearLayout
     private val bundle: ContentBundle by lazy { Content.fromAssets(this) }
     private var tab = 0
+    private var lex = LexState()
     private var voice: Voice? = null
     private var gemini: Gemini? = null
 
@@ -32,6 +33,8 @@ class MainActivity : Activity() {
         db = Db(this)
         Prefs.firstDay(this) // the first start is day one
         tab = b?.getInt("tab") ?: 0
+        lex.tab = b?.getString("lexTab")?.let { name -> LexTab.values().firstOrNull { it.name == name } }
+        lex.query = b?.getString("lexQuery") ?: ""
         build()
     }
 
@@ -59,6 +62,8 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putInt("tab", tab)
+        out.putString("lexTab", lex.tab?.name)
+        out.putString("lexQuery", lex.query)
     }
 
     /** Back from another tab returns to «اليوم»; from «اليوم» it leaves the app. */
@@ -86,23 +91,31 @@ class MainActivity : Activity() {
     }
 
     private fun go(t: Int) {
+        if (t != tab) lex = LexState() // «المفردات» opens on its default chip again
         tab = t
         render()
     }
 
     private fun render() {
         content.removeAllViews()
+        // On a wide screen (an unfolded phone, landscape) the page stays readable and centred.
+        val wide = resources.displayMetrics.widthPixels > dp(680)
+        val width = if (wide) dp(640) else MATCH
+        if (tab == 2) {
+            // It scrolls its own rows, so it is not put in a ScrollView.
+            val words = LexiconScreen(this, pal, db, bundle, lex, ::openReview, ::speak).build()
+            content.addView(words, FrameLayout.LayoutParams(width, MATCH, Gravity.CENTER_HORIZONTAL))
+            renderNav()
+            return
+        }
         val page = when (tab) {
             0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed, ::speak).build()
             1 -> TalkTab(this, pal, bundle, ::openTalk).build()
-            2 -> placeholder(Txt.TAB_WORDS)
             else -> placeholder(Txt.TAB_PROGRESS)
         }
-        // On a wide screen (an unfolded phone, landscape) the page stays readable and centred.
-        val wide = resources.displayMetrics.widthPixels > dp(680)
         content.addView(ScrollView(this).apply {
             isFillViewport = true
-            addView(page, FrameLayout.LayoutParams(if (wide) dp(640) else MATCH, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+            addView(page, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         renderNav()
     }
@@ -133,21 +146,25 @@ class MainActivity : Activity() {
         item(3, R.drawable.ic_chart, Txt.TAB_PROGRESS)
     }
 
-    /** The other tabs until Tasks 11 and 12 build them: the title as on their artboards, and «قريباً». */
+    /** The progress tab until Task 12 builds it: the title as on their artboards, and «قريباً». */
     private fun placeholder(title: String): View = column().apply {
         setPadding(dp(16), dp(20), dp(16), dp(10))
         addView(label(title, 24f, pal.ink, 700), lp(MATCH, WRAP))
         addView(label(Txt.SOON, 15f, pal.quiet, 500), lp(MATCH, WRAP, t = dp(12)))
     }
 
-    /** «ابدأ»: the lesson, Mon jour and the talk steps have their screens; listening and review come with Task 11. */
+    /** «ابدأ»: each step to its screen. */
     private fun start(s: Step, lessonNo: Int) {
         when (s.kind) {
             StepKind.LESSON -> startActivity(Intent(this, LessonActivity::class.java).putExtra(LessonActivity.EXTRA_LESSON, lessonNo))
             StepKind.MON_JOUR -> startActivity(Intent(this, MonJourActivity::class.java))
+            StepKind.LISTEN -> startActivity(Intent(this, ListenActivity::class.java))
+            StepKind.REVIEW -> openReview()
             else -> TalkModel.modeFor(s.kind, LocalDate.now())?.let { openTalk(it, null) } ?: soon()
         }
     }
+
+    private fun openReview() = startActivity(Intent(this, ReviewActivity::class.java))
 
     /**
      * The talk screens: a conversation (the day's, a makeup, or [scenarioId] chosen in the «تحدّث» tab), or the

@@ -1,0 +1,177 @@
+package ci.aidibi.cap
+
+import android.os.Bundle
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/**
+ * «الاستماع والترديد» (13:00): twelve sentences from his work, one at a time. Each plays when it appears; he holds
+ * «ردّد» and says it back. With a Gemini key the repeat counts when 60 % of the words were heard; without one, or
+ * when Gemini cannot be reached or refuses, a usable recording counts. «تخطّ» moves on without counting, and the
+ * sentences left come round again. «تمّ» once all are repeated.
+ */
+class ListenActivity : PracticeActivity() {
+    private var items: List<Chunk> = emptyList()
+    private val counted = HashSet<String>()
+    private var index = 0
+
+    private lateinit var scroll: ScrollView
+    private var fill: View? = null
+    private lateinit var sub: TextView
+    private lateinit var page: LinearLayout
+    private lateinit var heardSlot: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var total: TextView
+    private lateinit var next: TextView
+
+    override val recordHint: String get() = Txt.LISTEN_HINT
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        val chunks = db.allChunks(bundle)
+        val byId = chunks.associateBy { it.id }
+        val saved = b?.getStringArrayList(IDS)
+        items = saved?.mapNotNull { byId[it] } ?: newSet(chunks)
+        if (items.isEmpty()) {
+            finish()
+            return
+        }
+        b?.getStringArrayList(COUNTED)?.let { counted.addAll(it) }
+        index = (b?.getInt(INDEX) ?: 0).coerceIn(0, items.size - 1)
+        build()
+        show()
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putStringArrayList(IDS, ArrayList(items.map { it.id }))
+        out.putStringArrayList(COUNTED, ArrayList(counted))
+        out.putInt(INDEX, index)
+    }
+
+    /** Today's sentences; the REPORT and TEST ones met for the first time get their card (R41). */
+    private fun newSet(chunks: List<Chunk>): List<Chunk> {
+        val logs = db.days(Prefs.firstDay(this), day)
+        val plan = DayPlan.build(HomeModel.dayInput(day, Prefs.firstDay(this), logs, Prefs.times(this)))
+        val today = logs.firstOrNull { it.date == day }
+        val taken = if (today != null && StepKind.LESSON.name in today.doneSteps) today.lessonId else 0
+        val set = LexiconModel.listenSet(db.cards(), chunks, HomeModel.lessonNo(plan, bundle.lessons.size, taken), day)
+        Lexicon.giveCards(db, set.filter { LexiconModel.entersByListening(it) }, day)
+        return set
+    }
+
+    override fun notice(text: String, color: Int) {
+        status.text = text
+        status.setTextColor(color)
+    }
+
+    private fun build() {
+        val (head, bar, subLine) = header(Txt.STEP_LISTEN, " ", 0f)
+        fill = bar
+        sub = subLine
+        page = column().apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
+        scroll = scaffold(head, page, withTopLine(bottom()))
+    }
+
+    private fun bottom(): View {
+        val b = bottomBar()
+        val r = row()
+        val mic = micButton(Txt.REPEAT)
+        holdToRecord(mic, { on ->
+            micLook(mic, on)
+            if (on) notice(Txt.RECORDING, pal.accent) else if (status.text.toString() == Txt.RECORDING) notice(Txt.LISTEN_HINT, pal.quiet)
+        }) { pcm -> repeated(pcm) }
+        r.addView(mic, lp(dp(68), dp(68)))
+        val t = column()
+        t.addView(label(Txt.REPEAT, 15f, pal.ink, 700), lp(MATCH, WRAP))
+        status = label(Txt.LISTEN_HINT, 13f, pal.quiet, 600, 3)
+        t.addView(status, lp(MATCH, WRAP, t = dp(4)))
+        r.addView(t, lp(0, WRAP, 1f, l = dp(10)))
+        b.addView(r, lp(MATCH, WRAP))
+        total = label("", 13f, pal.quiet, 600, 2)
+        b.addView(total, lp(MATCH, WRAP, t = dp(10)))
+        next = outlined(Txt.SKIP).apply { setOnClickListener { forward() } }
+        b.addView(next, lp(MATCH, WRAP, t = dp(10)))
+        return b
+    }
+
+    /** The card of the sentence now, which plays as it appears. */
+    private fun show() {
+        val item = items[index]
+        page.removeAllViews()
+        val c = card(pal, pal.card, 16, 16)
+        c.addView(fr(item.fr, 22f, pal.ink, 700).apply { setLineHeight(sp(30f)) }, lp(MATCH, WRAP))
+        c.addView(label(item.ar, 15f, pal.quiet, 400, 6), lp(MATCH, WRAP, t = dp(8)))
+        val r = row()
+        r.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(item.fr) } }, lp(WRAP, WRAP))
+        r.addView(mini(slowText()).apply { setOnClickListener { speak(item.fr, 0.7f) } }, lp(WRAP, WRAP, l = dp(8)))
+        c.addView(r, lp(MATCH, WRAP, t = dp(14)))
+        page.addView(c, lp(MATCH, WRAP))
+        heardSlot = column().apply { visibility = View.GONE }
+        page.addView(heardSlot, lp(MATCH, WRAP, t = dp(12)))
+        notice(Txt.LISTEN_HINT, pal.quiet)
+        sub.text = Txt.position(index + 1, items.size)
+        scroll.scrollTo(0, 0)
+        refresh()
+        scroll.post { if (alive && items[index] == item) speak(item.fr) }
+    }
+
+    private fun repeated(pcm: ShortArray) {
+        if (!Wav.isUsable(pcm)) {
+            notice(Txt.NOT_HEARD, pal.orangeInk)
+            return
+        }
+        val item = items[index]
+        if (gemini == null) {
+            count(item)
+            return
+        }
+        notice(Txt.LISTEN_HINT, pal.quiet)
+        hear(
+            heardSlot, pcm,
+            after = { scroll.post { if (alive) scroll.fullScroll(View.FOCUS_DOWN) } },
+            onFail = { count(item) }, // offline or refused: what he recorded counts (R33)
+        ) { h ->
+            if (LexiconModel.shadowed(item.fr, h.text)) count(item)
+            else if (item == items[index] && item.id !in counted) notice(Txt.SHADOW_MISS, pal.orangeInk)
+        }
+    }
+
+    private fun count(item: Chunk) {
+        counted.add(item.id)
+        if (item == items[index]) notice(Txt.SHADOW_COUNTED, pal.green)
+        refresh()
+    }
+
+    private fun finished() = Completion.listen(items.count { it.id in counted }, items.size)
+
+    private fun refresh() {
+        val n = items.count { it.id in counted }
+        total.text = Txt.shadowCount(n, items.size)
+        setProgress(fill, n.toFloat() / items.size)
+        next.text = when {
+            finished() -> Txt.STEP_DONE
+            items[index].id in counted -> Txt.NEXT
+            else -> Txt.SKIP
+        }
+    }
+
+    /** To the next sentence not repeated yet, round to the start again; «تمّ» when there is none. */
+    private fun forward() {
+        if (recording) return
+        if (finished()) {
+            complete(StepKind.LISTEN)
+            return
+        }
+        index = (1..items.size).map { (index + it) % items.size }.first { items[it].id !in counted }
+        show()
+    }
+
+    private companion object {
+        const val IDS = "ids"
+        const val COUNTED = "counted"
+        const val INDEX = "index"
+    }
+}

@@ -135,7 +135,12 @@ class LessonActivity : PracticeActivity() {
         b.addView(status, lp(MATCH, WRAP, t = dp(10)))
         next = outlined(Txt.GOT_IT_NEXT).apply {
             setOnClickListener {
-                if (Completion.lesson(tries)) complete(StepKind.LESSON, lesson.id) else notice(Txt.TRY_FIRST, pal.orangeInk)
+                if (Completion.lesson(tries)) {
+                    Lexicon.cardLesson(db, db.allChunks(bundle), lesson.id, day) // R41: its phrases enter the review
+                    complete(StepKind.LESSON, lesson.id)
+                } else {
+                    notice(Txt.TRY_FIRST, pal.orangeInk)
+                }
             }
         }
         b.addView(next, lp(MATCH, WRAP, t = dp(12)))

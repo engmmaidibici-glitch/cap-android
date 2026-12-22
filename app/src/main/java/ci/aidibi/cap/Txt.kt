@@ -159,6 +159,58 @@ object Txt {
     const val TEST_CARD_HINT = "تسجيل واحد عن أسبوعك في العمل"
     const val TALK_TAB_SUNDAY = "محادثة الأحد هي اختبار الأحد؛ المحادثات هنا تُحسب دقائق تدريب فقط."
 
+    // Listening, review and the lexicon (artboard 5)
+    const val LISTEN_HINT = "استمع، ثم اضغط مطوّلاً وردّد الجملة."
+    const val SKIP = "تخطّ"
+    const val NEXT = "التالي"
+    const val SHADOW_COUNTED = "حُسب ترديدك."
+    const val SHADOW_MISS = "لم أسمع أغلب كلمات الجملة، أعد المحاولة."
+    const val SAY_IN_FRENCH = "قلها بالفرنسية:"
+    const val REVIEW_HINT = "اضغط مطوّلاً وقلها، ثم أظهر الجواب."
+    const val SHOW_ANSWER = "أظهر الجواب"
+    const val KNEW = "عرفتُها"
+    const val DID_NOT_KNOW = "لم أعرفها"
+    const val NOTHING_DUE = "لا شيء للمراجعة اليوم"
+    const val NOTHING_HERE = "لا قوالب هنا بعد."
+    const val NO_RESULTS = "لا نتيجة لهذا البحث."
+    const val SEARCH = "بحث"
+    const val SEARCH_HINT = "ابحث بالعربية أو بالفرنسية"
+    const val FROM_LESSONS = "من الدروس"
+    const val FROM_TALKS = "من المحادثات"
+    const val FROM_REPORTS = "من التقارير"
+    const val SOURCE_LESSON = "درس"
+    const val SOURCE_TALK = "محادثة"
+    const val SOURCE_REPORT = "تقرير حادثة"
+    const val SOURCE_TEST = "الاختبار"
+    const val SOURCE_MEETING = "اجتماع"
+
+    /** «3 / 12» */
+    fun position(n: Int, of: Int): String = "\u2066$n / $of\u2069"
+
+    fun shadowCount(n: Int, of: Int): String = "ردّدتَ $n من $of"
+
+    fun dueChip(n: Int): String = "للمراجعة اليوم · $n"
+
+    fun startReview(n: Int): String = "ابدأ المراجعة · $n"
+
+    /** «86 قالباً», with the Arabic number agreement. */
+    fun patterns(n: Int): String = when (n) {
+        1 -> "قالب واحد"
+        2 -> "قالبان"
+        in 3..10 -> "$n قوالب"
+        else -> "$n قالباً"
+    }
+
+    fun reviewDone(n: Int): String = "انتهت المراجعة: " + patterns(n)
+
+    /** For the screen reader: how well a phrase is known, 0 when it is not in the review yet. */
+    fun strength(bars: Int): String = when (bars) {
+        1 -> "حفظ ضعيف"
+        2 -> "حفظ متوسط"
+        3 -> "حفظ قوي"
+        else -> "لم تدخل المراجعة بعد"
+    }
+
     /** «الضغط: متوسط» */
     fun pressure(level: Int): String = PRESSURE + when {
         level <= 1 -> PRESSURE_LOW
