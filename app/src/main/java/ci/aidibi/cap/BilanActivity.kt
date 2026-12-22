@@ -27,6 +27,7 @@ class BilanActivity : PracticeActivity() {
         super.onCreate(b)
         val id = intent.getLongExtra(EXTRA_SESSION, 0L)
         val seconds = intent.getIntExtra(EXTRA_SECONDS, 0)
+        val errorLines = intent.getIntExtra(EXTRA_ERROR_LINES, -1)
         val scenarioId = intent.getStringExtra(EXTRA_SCENARIO)
         val sessionDay = intent.getStringExtra(EXTRA_DAY)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: day
         val mine = db.turns(id).filter { it.fromMe }.map { it.fr }
@@ -41,7 +42,8 @@ class BilanActivity : PracticeActivity() {
         val stats = row()
         stats.addView(tile(Txt.minutesShort(TalkModel.minutes(seconds)), Txt.SPOKE, pal.ink), lp(0, WRAP, 1f))
         stats.addView(tile(mine.size.toString(), Txt.SENTENCES, pal.ink), lp(0, WRAP, 1f, l = dp(8)))
-        stats.addView(tile(TalkModel.withoutError(mine, points).toString(), Txt.NO_ERROR, pal.green), lp(0, WRAP, 1f, l = dp(8)))
+        // R39: only Claude's count of his lines with a sure error; without it, no tile rather than a guess.
+        TalkModel.withoutError(mine.size, errorLines)?.let { stats.addView(tile(it.toString(), Txt.NO_ERROR, pal.green), lp(0, WRAP, 1f, l = dp(8))) }
         page.addView(stats, lp(MATCH, WRAP))
         val title = if (points.isEmpty()) Txt.NO_POINTS else Txt.pointsTitle(points.size)
         page.addView(label(title, 13f, pal.quiet, 700, 2), lp(MATCH, WRAP, t = dp(14)))
@@ -95,6 +97,8 @@ class BilanActivity : PracticeActivity() {
         /** The conversation's active seconds. */
         const val EXTRA_SECONDS = "seconds"
         const val EXTRA_SCENARIO = "scenario"
+        /** Claude's count of his lines with a sure error, -1 when it gave none. */
+        const val EXTRA_ERROR_LINES = "errorLines"
         /** The date the conversation counts for, ISO. */
         const val EXTRA_DAY = "day"
 

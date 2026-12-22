@@ -7,13 +7,13 @@ import java.time.LocalDate
 
 /**
  * The «تحدّث» tab (R37): every conversation scenario, with its role and its pressure for this week, to practise
- * freely; a conversation started here counts towards the day's conversation and minutes. On Sundays the test
- * comes first while it is not recorded. Built again on every resume.
+ * freely; a conversation started here counts towards the day's conversation and minutes. On Sundays (R38) the
+ * day's conversation is the test: its card comes first, and conversations add practice minutes only. Built
+ * again on every resume.
  */
 class TalkTab(
     private val ctx: Context,
     private val pal: Pal,
-    private val db: Db,
     private val bundle: ContentBundle,
     /** Opens a talk screen: the mode, and the scenario chosen (null for the test). */
     private val onOpen: (TalkMode, String?) -> Unit,
@@ -25,9 +25,11 @@ class TalkTab(
         val week = TalkModel.weekIndex(Prefs.firstDay(ctx), today)
         val page = ctx.column().apply { setPadding(dp(16), dp(20), dp(16), dp(16)) }
         page.addView(ctx.label(Txt.TAB_TALK, 24f, pal.ink, 700), lp(MATCH, WRAP))
-        page.addView(ctx.label(Txt.TALK_TAB_HINT, 14f, pal.quiet, 400, 3).apply { setLineHeight(ctx.sp(21f)) }, lp(MATCH, WRAP, t = dp(6)))
+        val sunday = today.dayOfWeek == DayOfWeek.SUNDAY
+        // R38: on Sundays the day's conversation is the test; conversations here add practice minutes only.
+        page.addView(ctx.label(if (sunday) Txt.TALK_TAB_SUNDAY else Txt.TALK_TAB_HINT, 14f, pal.quiet, 400, 3).apply { setLineHeight(ctx.sp(21f)) }, lp(MATCH, WRAP, t = dp(6)))
         var gap = 16
-        if (today.dayOfWeek == DayOfWeek.SUNDAY && db.test(today) == null) {
+        if (sunday) {
             page.addView(testCard(), lp(MATCH, WRAP, t = dp(gap)))
             gap = 10
         }

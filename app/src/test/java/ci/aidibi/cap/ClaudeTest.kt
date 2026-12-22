@@ -64,6 +64,24 @@ class ClaudeTest {
         assertEquals(listOf("le PK ?"), b.unsure)
     }
 
+    @Test fun bilanErrorLinesIsAWholeCountWithinHisLines() {
+        assertEquals(4, ClaudeParse.bilan("""{"points": [], "errorLines": 4}""").errorLines)
+        assertEquals(4, ClaudeParse.bilan("""Voilà : {"errorLines": 4.0}""", 6).errorLines)
+        assertEquals(6, ClaudeParse.bilan("""{"errorLines": 9}""", 6).errorLines) // more than his lines
+        assertEquals(0, ClaudeParse.bilan("""{"errorLines": 0}""", 6).errorLines)
+    }
+
+    @Test fun bilanErrorLinesMissingOrInvalidIsMinusOne() {
+        assertEquals(-1, ClaudeParse.bilan(res("bilan_five_points.txt")).errorLines) // missing
+        for (v in listOf("-2", "2.5", "null", "\"beaucoup\"", "true", "[3]")) {
+            assertEquals(v, -1, ClaudeParse.bilan("""{"errorLines": $v}""", 6).errorLines)
+        }
+    }
+
+    @Test fun bilanPromptAsksForErrorLines() {
+        assertTrue(Prompts.system(TeacherJson.DEFAULT, Prompts.BILAN).contains("\"errorLines\":0"))
+    }
+
     @Test fun emptyBilanIsNoCorrection() {
         assertEquals(Bilan(emptyList(), emptyList(), emptyList()), ClaudeParse.bilan("{}"))
         assertEquals(Bilan(emptyList(), emptyList(), emptyList()), ClaudeParse.bilan("""{"points": "none", "chunks": null}"""))

@@ -12,8 +12,11 @@ data class Reply(val fr: String, val ar: String)
 /** One correction: what he said, the correct form, and the reason in Arabic. */
 data class Point(val saidFr: String, val betterFr: String, val whyAr: String)
 
-/** The review after a session: at most 3 sure corrections, phrases to learn, and what Claude was not sure of («للتحقق»). */
-data class Bilan(val points: List<Point>, val chunks: List<Phrase>, val unsure: List<String>)
+/**
+ * The review after a session: at most 3 sure corrections, phrases to learn, what Claude was not sure of («للتحقق»),
+ * and [errorLines], how many of his lines hold an error Claude is sure of (-1 when Claude did not say).
+ */
+data class Bilan(val points: List<Point>, val chunks: List<Phrase>, val unsure: List<String>, val errorLines: Int = -1)
 
 /** The better version of his evening story, at most 3 sure corrections, and what Claude was not sure of («للتحقق»). */
 data class Raconte(val betterFr: String, val points: List<Point>, val unsure: List<String> = emptyList())
@@ -36,10 +39,21 @@ object ClaudeParse {
         Reply(str(o, "fr") ?: throw ApiError(Txt.CLAUDE_BAD_ANSWER), str(o, "ar") ?: "")
     }
 
-    /** {"points":[{"said","better","why"}], "chunks":[{"fr","ar"}], "unsure":["…"]}. Empty lists mean nothing to correct. */
-    fun bilan(raw: String): Bilan = read(raw) { o ->
-        Bilan(points(o.optJSONArray("points")), phraseList(o.optJSONArray("chunks")).take(MAX_PHRASES), strings(o.optJSONArray("unsure")))
+    /**
+     * {"points":[{"said","better","why"}], "chunks":[{"fr","ar"}], "unsure":["…"], "errorLines": n}. Empty lists mean
+     * nothing to correct. "errorLines" is kept within [myLines] (his lines in the talk); missing or not a whole
+     * number from 0 up, it is -1, and the review then shows no count of lines without error.
+     */
+    fun bilan(raw: String, myLines: Int): Bilan = read(raw) { o ->
+        Bilan(
+            points(o.optJSONArray("points")),
+            phraseList(o.optJSONArray("chunks")).take(MAX_PHRASES),
+            strings(o.optJSONArray("unsure")),
+            count(o.opt("errorLines"), myLines),
+        )
     }
+
+    fun bilan(raw: String): Bilan = bilan(raw, Int.MAX_VALUE)
 
     /** {"better":"…","points":[…],"unsure":["…"]}; "better" is required. */
     fun raconte(raw: String): Raconte = read(raw) { o ->
@@ -109,6 +123,19 @@ object ClaudeParse {
         if (said == null || better == null || why == null || spoken(said) == spoken(better)) null else Point(said, better, why)
     }.take(MAX_POINTS)
 
+    /** A whole number from 0 up, at most [max]; anything else (missing, negative, a fraction, words) is -1. */
+    private fun count(v: Any?, max: Int): Int {
+        val n = when (v) {
+            is Number -> {
+                val d = v.toDouble()
+                if (d >= 0 && d == Math.floor(d) && d <= Int.MAX_VALUE) d.toInt() else -1
+            }
+            is String -> v.trim().toIntOrNull() ?: -1
+            else -> -1
+        }
+        return if (n < 0) -1 else minOf(n, maxOf(0, max))
+    }
+
     private fun strings(a: JSONArray?): List<String> =
         if (a == null) emptyList() else (0 until a.length()).mapNotNull { (a.opt(it) as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
 
@@ -159,7 +186,7 @@ class Claude(private val key: String, private val teacher: Teacher, private val 
     }
 
     fun bilan(history: List<Turn>, lesson: Lesson?): Bilan =
-        ClaudeParse.bilan(ask(Prompts.BILAN, Prompts.bilan(history, lesson)))
+        ClaudeParse.bilan(ask(Prompts.BILAN, Prompts.bilan(history, lesson)), history.count { it.fromMe })
 
     fun raconte(heardFr: String): Raconte = ClaudeParse.raconte(ask(Prompts.RACONTE, Prompts.raconte(heardFr)))
 

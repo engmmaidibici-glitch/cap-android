@@ -75,6 +75,18 @@ abstract class PracticeActivity : Activity() {
     /** What to do to record, said once the microphone is allowed. */
     protected open val recordHint: String get() = Txt.HOLD_TO_TALK
 
+    /**
+     * False while leaving would lose something (an answer still awaited, a long recording): the screen then says
+     * why and stays. «رجوع» in the header and the phone's Back both ask it.
+     */
+    protected open fun canLeave(): Boolean = true
+
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (canLeave()) super.onBackPressed()
+    }
+
     override fun onCreate(b: Bundle?) {
         applyLook()
         super.onCreate(b)
@@ -429,7 +441,7 @@ abstract class PracticeActivity : Activity() {
     protected fun header(title: String, sub: String, progress: Float?, end: View? = null): Triple<View, View?, TextView> {
         val box = column().apply { setBackgroundColor(pal.card) }
         val r = row().apply { setPadding(dp(10), 0, dp(10), 0) }
-        r.addView(iconButton(R.drawable.ic_chevron, 0, pal.ink, Txt.BACK, glyph = 22).apply { setOnClickListener { finish() } }, lp(dp(44), dp(44)))
+        r.addView(iconButton(R.drawable.ic_chevron, 0, pal.ink, Txt.BACK, glyph = 22).apply { setOnClickListener { if (canLeave()) finish() } }, lp(dp(44), dp(44)))
         val t = column()
         t.addView(label(title, if (sub.isEmpty()) 17f else 16f, pal.ink, 700), lp(MATCH, WRAP))
         val subLine = label(sub, 12f, pal.quiet, 600).apply { visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE }

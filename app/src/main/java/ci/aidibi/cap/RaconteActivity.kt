@@ -106,6 +106,20 @@ class RaconteActivity : PracticeActivity() {
 
     private fun step() = if (test) StepKind.TALK else StepKind.RACONTE
 
+    /**
+     * Leaving waits for an answer on its way (the better version, the word count). A recording running is ended
+     * and kept rather than lost; he leaves once it is handled.
+     */
+    override fun canLeave(): Boolean {
+        if (recording) {
+            stopTapRecording()
+            return false
+        }
+        if (running == null) return true
+        notice(Txt.WAIT_WORK, pal.orangeInk)
+        return false
+    }
+
     private fun testFile() = "tests/$day.wav"
 
     private fun teacher(): Teacher = db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT
@@ -135,11 +149,45 @@ class RaconteActivity : PracticeActivity() {
             db.test(day)?.let {
                 lastSec = it.seconds
                 if (it.words > 0) result.addView(label(Txt.wordsCount(it.words), 13f, pal.quiet, 700), lp(MATCH, WRAP))
+                else if (File(filesDir, it.audioFile).isFile) offerRecount(it)
             }
             return
         }
         val better = db.raconteFor(day)?.second?.trim()?.takeIf { it.isNotEmpty() } ?: return
         showBetter(better, if (sessionId != 0L) db.points(sessionId) else emptyList())
+    }
+
+    /** Today's test was kept with no word count (offline, or no key then): «أعد الإرسال» reads it back and sends it. */
+    private fun offerRecount(t: TestRow) {
+        if (gemini == null) {
+            note(Txt.TEST_NEED_GEMINI)
+            return
+        }
+        pending.removeAllViews()
+        pending.visibility = View.VISIBLE
+        val r = row().apply {
+            background = shape(pal.orangeSoft, dp(12).toFloat())
+            setPadding(dp(12), dp(8), dp(8), dp(8))
+        }
+        r.addView(label(Txt.TEST_UNCOUNTED, 13f, pal.orangeInk, 600, 4), lp(0, WRAP, 1f))
+        r.addView(mini(Txt.RESEND).apply { setOnClickListener { recount(t) } }, lp(WRAP, WRAP, l = dp(8)))
+        pending.addView(r, lp(MATCH, WRAP))
+    }
+
+    private fun recount(t: TestRow) {
+        if (running != null || recording) return
+        val pcm = try {
+            Wav.unwrap(File(filesDir, t.audioFile).readBytes())
+        } catch (e: IOException) {
+            ShortArray(0)
+        } catch (e: OutOfMemoryError) {
+            ShortArray(0)
+        }
+        if (pcm.isEmpty()) {
+            note(Txt.TEST_NOT_READ)
+            return
+        }
+        run(Job.Listen(pcm, t.seconds, t.pauses))
     }
 
     private fun promptCard(): View {
@@ -189,7 +237,11 @@ class RaconteActivity : PracticeActivity() {
         b.addView(status, lp(MATCH, WRAP, t = dp(10)))
         finishButton = outlined(Txt.STEP_DONE).apply {
             setOnClickListener {
-                if (doneToday) finish() else notice(if (test) Txt.TEST_GOAL else Txt.RACONTE_GOAL, pal.orangeInk)
+                when {
+                    !canLeave() -> Unit // an answer or a recording would be lost
+                    doneToday -> finish()
+                    else -> notice(if (test) Txt.TEST_GOAL else Txt.RACONTE_GOAL, pal.orangeInk)
+                }
             }
         }
         b.addView(finishButton, lp(MATCH, WRAP, t = dp(10)))
@@ -203,6 +255,7 @@ class RaconteActivity : PracticeActivity() {
         rec.background = ripple(if (on) pal.redFill else pal.accent, ink, 14)
         timer.setTextColor(if (on) pal.red else pal.ink)
         timer.text = timerText()
+        refresh()
     }
 
     private fun timerText(): String =
@@ -210,7 +263,7 @@ class RaconteActivity : PracticeActivity() {
 
     private fun refresh() {
         ready(rec, running == null)
-        ready(finishButton, doneToday)
+        ready(finishButton, doneToday && running == null && !recording)
     }
 
     private fun canRecord(): Boolean {

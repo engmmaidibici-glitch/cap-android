@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         val page = when (tab) {
             0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed, ::speak).build()
-            1 -> TalkTab(this, pal, db, bundle, ::openTalk).build()
+            1 -> TalkTab(this, pal, bundle, ::openTalk).build()
             2 -> placeholder(Txt.TAB_WORDS)
             else -> placeholder(Txt.TAB_PROGRESS)
         }

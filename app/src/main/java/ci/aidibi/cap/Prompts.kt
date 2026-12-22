@@ -136,8 +136,9 @@ Bilan, the review after a conversation. The user message gives today's lesson an
 ${UNSURE_RULE}
 - Never correct what he said correctly: "better" must differ from "said". Never correct the other person's lines. Ignore spelling, capitals, punctuation and endings that sound the same (reporté / reportée): he spoke, he did not write.
 - "chunks": 2 to 5 phrases from this session worth learning by heart, correct and reusable at work: from your corrections, his good lines or the other person's lines. "ar": the meaning in short formal Arabic.
-- If he said nothing in French, give empty lists.
-Answer with exactly this JSON shape: {"points":[{"said":"…","better":"…","why":"…"}],"chunks":[{"fr":"…","ar":"…"}],"unsure":["…"]}
+- "errorLines": the number of his lines ("Moi:") that hold at least one error you are certain of. Count every such line, also those beyond the 3 points; a line whose only doubts went to "unsure" does not count. 0 when all his lines are correct. The app shows his lines minus this number as his sentences without error, so count honestly.
+- If he said nothing in French, give empty lists and 0.
+Answer with exactly this JSON shape: {"points":[{"said":"…","better":"…","why":"…"}],"chunks":[{"fr":"…","ar":"…"}],"unsure":["…"],"errorLines":0}
 """.trim()
 
     private val RACONTE_TASK = """

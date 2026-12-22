@@ -154,23 +154,25 @@ class TalkModelTest {
         assertEquals(listOf(0, 1, 1, 2, 6), listOf(0, 20, 89, 90, 372).map { TalkModel.minutes(it) })
     }
 
-    @Test fun sentencesWithoutErrorAreThoseNoPointCameFrom() {
-        val lines = listOf(
-            "Bonjour monsieur.",
-            "Les quantités est correctes.",
-            "Je vais envoyer à vous le fichier.",
-            "On a fait par le drone.",
-            "D'accord, jeudi.",
-        )
-        val points = listOf(
-            Point("les quantités est correctes", "Les quantités sont correctes.", "سبب"),
-            Point("Je vais envoyer à vous", "Je vais vous envoyer", "سبب"),
-        )
-        assertEquals(3, TalkModel.withoutError(lines, points))
-        // a point found in no line still counts once
-        assertEquals(2, TalkModel.withoutError(lines, points + Point("on a fait pas", "on n'a pas fait", "سبب")))
-        // two points in one line count that line once
-        assertEquals(4, TalkModel.withoutError(lines, listOf(Point("par le drone", "avec le drone", "سبب"), Point("On a fait", "On l'a fait", "سبب"))))
-        assertEquals(0, TalkModel.withoutError(lines.take(1), points))
+    @Test fun linesWithoutErrorComeFromClaudesCount() {
+        assertEquals(11, TalkModel.withoutError(14, 3))
+        assertEquals(14, TalkModel.withoutError(14, 0))
+        assertEquals(0, TalkModel.withoutError(5, 9)) // more than his lines: kept within them
+        assertEquals(0, TalkModel.withoutError(0, 0))
+        assertNull(TalkModel.withoutError(14, -1))    // Claude gave no count: no tile
+    }
+
+    // R38: on Sundays the conversation step is the test
+
+    @Test fun onSundaysOnlyTheTestDoesTheConversation() {
+        assertTrue(TalkModel.countsAsTalk(TalkMode.SCENARIO, D))
+        assertFalse(TalkModel.countsAsTalk(TalkMode.SCENARIO, SUNDAY))
+        assertTrue(TalkModel.countsAsTalk(TalkMode.SUNDAY_TEST, SUNDAY))
+        assertFalse(TalkModel.countsAsTalk(TalkMode.MAKEUP, D))
+        assertFalse(TalkModel.countsAsTalk(TalkMode.RACONTE, SUNDAY))
+        assertNull(TalkModel.stepFor(TalkMode.SCENARIO, SUNDAY))
+        assertEquals(StepKind.TALK, TalkModel.stepFor(TalkMode.SCENARIO, SUNDAY.minusDays(1)))
+        assertEquals(StepKind.MAKEUP, TalkModel.stepFor(TalkMode.MAKEUP, SUNDAY))
+        assertEquals(StepKind.RACONTE, TalkModel.stepFor(TalkMode.RACONTE, D))
     }
 }

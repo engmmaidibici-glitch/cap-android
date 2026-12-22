@@ -150,10 +150,14 @@ object Txt {
     const val TEST_NEED_GEMINI = "حُفظ التسجيل. أضف مفتاح Gemini من الإعدادات لعدّ الكلمات."
     const val EXAMINER_HINT = "ما المطلوب:"
     const val WAIT_WORK = "لحظة، انتظر حتى ينتهي العمل على تسجيلك."
+    const val WAIT_LEAVE = "لحظة، انتظر وصول الردّ كي لا يضيع، ثم اخرج."
+    const val TEST_UNCOUNTED = "لم تُعدّ كلمات اختبار اليوم بعد. أعد الإرسال لعدّها."
+    const val TEST_NOT_READ = "تعذّرت قراءة تسجيل الاختبار من الهاتف."
 
     // The «تحدّث» tab
     const val TALK_TAB_HINT = "اختر موقفاً من عملك وتحدّث. تُحسب الدقائق في محادثة اليوم."
     const val TEST_CARD_HINT = "تسجيل واحد عن أسبوعك في العمل"
+    const val TALK_TAB_SUNDAY = "محادثة الأحد هي اختبار الأحد؛ المحادثات هنا تُحسب دقائق تدريب فقط."
 
     /** «الضغط: متوسط» */
     fun pressure(level: Int): String = PRESSURE + when {

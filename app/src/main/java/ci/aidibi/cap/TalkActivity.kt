@@ -91,7 +91,7 @@ class TalkActivity : PracticeActivity() {
         sessionId = b?.getLong(SESSION, 0L) ?: 0L
         if (sessionId == 0L) sessionId = db.newSession(if (mode == TalkMode.MAKEUP) Db.KIND_MAKEUP else Db.KIND_TALK, base.id, day)
         restore()
-        doneToday = step().name in db.day(day).doneSteps
+        doneToday = step()?.let { it.name in db.day(day).doneSteps } ?: false
         sosArmed = b?.getBoolean(SOS_ARMED) ?: false
         build()
         // The other side opens the conversation.
@@ -124,7 +124,15 @@ class TalkActivity : PracticeActivity() {
         status.setTextColor(color)
     }
 
-    private fun step() = if (mode == TalkMode.MAKEUP) StepKind.MAKEUP else StepKind.TALK
+    /** The day's step this conversation completes; none for a conversation on a Sunday, whose step is the test (R38). */
+    private fun step(): StepKind? = TalkModel.stepFor(mode, day)
+
+    /** While an answer is awaited (a turn, a reply, the review), leaving would lose it: he waits. */
+    override fun canLeave(): Boolean {
+        if (running == null) return true
+        notice(Txt.WAIT_LEAVE, pal.orangeInk)
+        return false
+    }
 
     /** The scenario kept across a rebuild, else the one chosen in the «تحدّث» tab, else the day's. */
     private fun choose(all: List<Scenario>, kept: String?): Scenario {
@@ -376,12 +384,12 @@ class TalkActivity : PracticeActivity() {
         if (sosArmed) notice(Txt.SOS_HINT, pal.red) else notice(Txt.HOLD_TO_TALK, pal.quiet)
     }
 
-    /** The mic and SOS wait while a step is out; «إنهاء» waits only for the review itself. */
+    /** The mic, SOS and «إنهاء» wait while a step is out. */
     private fun refresh() {
         val free = running == null && gemini != null
         ready(mic, free)
         ready(sos, free)
-        ready(end, running !is Job.Review)
+        ready(end, running == null)
     }
 
     // his turn
@@ -545,9 +553,10 @@ class TalkActivity : PracticeActivity() {
 
     /** The day's step, as soon as ten of his turns or ten active minutes are reached; he may go on. */
     private fun checkDone() {
+        val st = step() ?: return
         if (doneToday || !Completion.talk(myTurns, activeSeconds())) return
         doneToday = true
-        markDone(step())
+        markDone(st)
         doneNote.visibility = View.VISIBLE
     }
 
@@ -555,7 +564,12 @@ class TalkActivity : PracticeActivity() {
 
     /** «إنهاء»: Claude's review of the whole talk; with nothing said in French there is nothing to review. */
     private fun endTalk() {
-        if (running is Job.Review || recording) return
+        if (recording) return
+        if (running != null) {
+            // The turn or reply on its way belongs in the review: it is awaited first.
+            notice(Txt.WAIT_LEAVE, pal.orangeInk)
+            return
+        }
         if (myTurns == 0) {
             finish()
             return
@@ -577,6 +591,7 @@ class TalkActivity : PracticeActivity() {
             Intent(this, BilanActivity::class.java)
                 .putExtra(BilanActivity.EXTRA_SESSION, sessionId)
                 .putExtra(BilanActivity.EXTRA_SECONDS, activeSeconds())
+                .putExtra(BilanActivity.EXTRA_ERROR_LINES, b.errorLines)
                 .putExtra(BilanActivity.EXTRA_SCENARIO, base.id)
                 .putExtra(BilanActivity.EXTRA_DAY, day.toString())
         )

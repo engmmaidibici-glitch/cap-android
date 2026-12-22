@@ -31,6 +31,14 @@ object Wav {
         return b.array()
     }
 
+    /** The samples of a file made by [wrap] (its 44-byte header skipped); none when there is nothing after the header. */
+    fun unwrap(wav: ByteArray): ShortArray {
+        if (wav.size <= 44) return ShortArray(0)
+        val out = ShortArray((wav.size - 44) / 2)
+        ByteBuffer.wrap(wav, 44, out.size * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(out)
+        return out
+    }
+
     fun seconds(pcm: ShortArray, rate: Int = RATE): Double = pcm.size.toDouble() / rate
 
     /**

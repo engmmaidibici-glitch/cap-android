@@ -63,6 +63,20 @@ object TalkModel {
         else -> null
     }
 
+    /**
+     * The day's step that a talk screen completes (R38): on Sundays the conversation step is the test, so a
+     * conversation (from the tab or anywhere) only adds practice minutes that day. Makeup completes MAKEUP.
+     */
+    fun stepFor(mode: TalkMode, date: LocalDate): StepKind? = when (mode) {
+        TalkMode.SCENARIO -> if (date.dayOfWeek == DayOfWeek.SUNDAY) null else StepKind.TALK
+        TalkMode.SUNDAY_TEST -> StepKind.TALK
+        TalkMode.MAKEUP -> StepKind.MAKEUP
+        TalkMode.RACONTE -> StepKind.RACONTE
+    }
+
+    /** Whether finishing a talk screen of [mode] on [date] does the day's conversation. */
+    fun countsAsTalk(mode: TalkMode, date: LocalDate): Boolean = stepFor(mode, date) == StepKind.TALK
+
     /** Arabic is a call for help, French is his turn, anything else was not heard. */
     fun onHeard(h: Heard): Action {
         val text = h.text.trim()
@@ -107,28 +121,11 @@ object TalkModel {
     fun minutes(sec: Int): Int = if (sec <= 0) 0 else maxOf(1, (sec + 30) / 60)
 
     /**
-     * His [lines] without a correction: a point marks the line its words come from (a line once, however many
-     * points it has); a point found in no line still marks one line, so the count never flatters him.
+     * The «بلا خطأ» tile (R39): his [lines] minus those Claude counted with a sure error, or null (no tile) when
+     * Claude gave no count. The count is kept within 0..[lines].
      */
-    fun withoutError(lines: List<String>, points: List<Point>): Int {
-        val said = lines.map { " " + spoken(it) + " " }
-        val hit = BooleanArray(lines.size)
-        var lost = 0
-        for (p in points) {
-            val part = spoken(p.saidFr)
-            if (part.isEmpty()) {
-                lost++
-                continue
-            }
-            val needle = " $part "
-            val i = said.indices.firstOrNull { !hit[it] && said[it].contains(needle) } ?: said.indices.firstOrNull { said[it].contains(needle) }
-            if (i == null) lost++ else hit[i] = true
-        }
-        return maxOf(0, lines.size - hit.count { it } - lost)
-    }
-
-    /** What is heard: lower case, punctuation and spacing ignored (as ClaudeParse compares corrections). */
-    private fun spoken(s: String): String = s.lowercase().replace(Regex("[\\p{P}\\p{S}\\s]+"), " ").trim()
+    fun withoutError(lines: Int, errorLines: Int): Int? =
+        if (errorLines < 0) null else maxOf(0, lines) - errorLines.coerceIn(0, maxOf(0, lines))
 }
 
 /** Offline keeps the turn to send again; a refused call pauses with its Arabic message; nothing else is thrown on. */
