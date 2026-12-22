@@ -53,7 +53,9 @@ object Txt {
     const val KEY_EXPIRY = "تاريخ انتهاء المفتاح"
     const val KEY_EXPIRY_PICK = "تاريخ الانتهاء الظاهر في Claude Console"
     const val NOT_SET = "غير مضبوط"
-    const val PASTE_HINT = "الصق المفتاح هنا. احفظه فارغاً لإزالته."
+    const val PASTE_HINT = "الصق المفتاح هنا."
+    const val REMOVE = "إزالة"
+    const val REMOVE_NOTE = "ما يحتاج إليه يتوقّف حتى تضيفه من جديد."
     const val SAVE = "حفظ"
     const val CANCEL = "إلغاء"
     const val NO_DATE = "بلا تاريخ"
@@ -87,6 +89,9 @@ object Txt {
     const val REPO_MISSING = "المستودع غير موجود"
     const val REPO_PUBLIC = "المستودع عام، والتقارير لا تُرفع إلا إلى مستودع خاص"
     const val TEACHER_BAD = "ملف الأستاذ teacher.json غير صالح."
+
+    /** «إزالة مفتاح Claude؟» */
+    fun removeAsk(name: String): String = "إزالة $name؟"
 
     /** The warning on «اليوم»: [days] left on the Claude key, below 0 once it has expired. */
     fun keyExpiry(days: Int): String = when {

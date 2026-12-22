@@ -99,8 +99,13 @@ class SettingsActivity : Activity() {
             key.length > 8 -> ltr("••••" + key.takeLast(4))
             else -> "••••"
         }
+        // R55: an empty save changes nothing; «إزالة», with a confirmation, is the only way to remove a key.
+        val remove: (() -> Unit)? = if (key.isEmpty()) null else fun() {
+            save("")
+            testLines = emptyList()
+        }
         setting(box, key.isNotEmpty(), name, shown) {
-            ask(name, Txt.PASTE_HINT, "", secret = true) {
+            ask(name, Txt.PASTE_HINT, "", secret = true, remove = remove) {
                 save(it)
                 testLines = emptyList()
             }
@@ -186,8 +191,11 @@ class SettingsActivity : Activity() {
         d.window?.decorView?.layoutDirection = View.LAYOUT_DIRECTION_RTL
     }
 
-    /** [secret]: typed as dots, never prefilled, and kept out of the keyboard's learning. */
-    private fun ask(title: String, hint: String, initial: String, secret: Boolean, save: (String) -> Unit) {
+    /**
+     * [secret]: typed as dots, never prefilled, and kept out of the keyboard's learning; saved empty, nothing
+     * changes. [remove]: a «إزالة» button that asks before it removes.
+     */
+    private fun ask(title: String, hint: String, initial: String, secret: Boolean, remove: (() -> Unit)? = null, save: (String) -> Unit) {
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT or
                 if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -198,9 +206,27 @@ class SettingsActivity : Activity() {
         val box = column().apply { setPadding(dp(22), dp(8), dp(22), 0) }
         box.addView(label(mixed(hint), 13f, pal.quiet, 400, 3), lp(MATCH, WRAP))
         box.addView(input, lp(MATCH, WRAP, t = dp(6)))
-        val d = AlertDialog.Builder(this).setTitle(title).setView(box)
+        val b = AlertDialog.Builder(this).setTitle(title).setView(box)
             .setPositiveButton(Txt.SAVE) { _, _ ->
-                save(input.text.toString().trim())
+                val v = input.text.toString().trim()
+                if (secret && v.isEmpty()) return@setPositiveButton // a slip of the finger must not erase a key
+                save(v)
+                render()
+            }
+            .setNegativeButton(Txt.CANCEL, null)
+        if (remove != null) b.setNeutralButton(Txt.REMOVE) { _, _ -> confirmRemove(title, remove) }
+        val d = b.create()
+        d.show()
+        rtl(d)
+    }
+
+    /** «إزالة مفتاح Claude؟»: the key goes only once he confirms. */
+    private fun confirmRemove(name: String, remove: () -> Unit) {
+        val d = AlertDialog.Builder(this)
+            .setTitle(Txt.removeAsk(name))
+            .setMessage(Txt.REMOVE_NOTE)
+            .setPositiveButton(Txt.REMOVE) { _, _ ->
+                remove()
                 render()
             }
             .setNegativeButton(Txt.CANCEL, null)

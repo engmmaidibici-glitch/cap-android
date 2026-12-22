@@ -7,7 +7,10 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
-/** Bump on every schema change. */
+/**
+ * Bump on every schema change, and add its step to [Db.onUpgrade]. Version 4 is the first release (R50): from
+ * there on his data is never dropped.
+ */
 private const val DB_VERSION = 4
 
 /** What was done on one day. [doneSteps] holds step names such as "LESSON" or "TALK". */
@@ -56,11 +59,21 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
         db.execSQL("CREATE TABLE listen_day (date TEXT PRIMARY KEY, lesson_id INTEGER NOT NULL, ids TEXT NOT NULL, counted TEXT NOT NULL DEFAULT '')")
     }
 
-    /** No real data exists before v1 is finished, so a new schema starts from empty tables. */
+    /**
+     * The rule for every future version (R50): versions before 4 were test builds made before the first release,
+     * so their tables are dropped and made again. From version 4 on, nothing is ever dropped: each new version
+     * adds one `if (oldVersion < N)` step below that changes the schema in place (ALTER TABLE … ADD COLUMN,
+     * CREATE TABLE …), and [onCreate] makes the newest schema directly. The steps run in order, so a phone that
+     * skipped versions climbs them one by one.
+     */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        for (t in listOf("cards", "extra_chunks", "days", "sessions", "turns", "points", "missions", "tests", "teacher", "raconte", "listen_day"))
-            db.execSQL("DROP TABLE IF EXISTS $t")
-        onCreate(db)
+        if (oldVersion < 4) {
+            for (t in listOf("cards", "extra_chunks", "days", "sessions", "turns", "points", "missions", "tests", "teacher", "raconte", "listen_day"))
+                db.execSQL("DROP TABLE IF EXISTS $t")
+            onCreate(db)
+            return
+        }
+        // if (oldVersion < 5) { db.execSQL("ALTER TABLE … ADD COLUMN …") }
     }
 
     private fun <T> query(sql: String, vararg args: String, row: (Cursor) -> T): List<T> =
