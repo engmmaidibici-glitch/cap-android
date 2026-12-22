@@ -326,6 +326,7 @@ class RaconteActivity : PracticeActivity() {
             doneToday = true
             markDone(StepKind.TALK)
         }
+        SyncJob.run(this) // the test is saved: the week's report changed
         notice(if (enough) Txt.TEST_DONE else Txt.TEST_SHORT, if (enough) pal.green else pal.orangeInk)
         refresh()
         result.removeAllViews()
@@ -458,6 +459,7 @@ class RaconteActivity : PracticeActivity() {
             db.addTurn(id, true, text, "", testFile(), emptyList())
             db.endSession(id, System.currentTimeMillis())
         }
+        SyncJob.run(this) // its words and transcript go to the report too
         result.addView(label(Txt.wordsCount(words), 13f, pal.quiet, 700), lp(MATCH, WRAP))
     }
 

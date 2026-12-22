@@ -51,6 +51,7 @@ class HomeScreen(
             clipToPadding = false
         }
         page.addView(header(now), lp(MATCH, WRAP))
+        keyWarning()?.let { page.addView(it, lp(MATCH, WRAP, t = dp(12))) }
         page.addView(heroCard(hero), lp(MATCH, WRAP, t = dp(12)))
         page.addView(ctx.label(Txt.TODAY_PLAN, 13f, pal.quiet, 700), lp(MATCH, WRAP, t = dp(12)))
         page.addView(timeline(plan, lesson, lessonNo, missionChunk(lessonNo, today)), lp(MATCH, WRAP, t = dp(12)))
@@ -121,6 +122,19 @@ class HomeScreen(
         }
         r.addView(gear, lp(dp(44), dp(44), l = dp(4)))
         return r
+    }
+
+    /** The Claude key is about to stop working, or has: said here, before a lesson fails on it. */
+    private fun keyWarning(): View? {
+        if (Prefs.claudeKey(ctx).isEmpty()) return null
+        val days = HomeModel.keyWarningDays(Prefs.keyExpiry(ctx), today) ?: return null
+        val c = ctx.card(pal, pal.orangeSoft).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onSettings() }
+        }
+        c.addView(ctx.label(Txt.keyExpiry(days), 14f, pal.orangeInk, 700, 4), lp(MATCH, WRAP))
+        return c
     }
 
     // the goal card

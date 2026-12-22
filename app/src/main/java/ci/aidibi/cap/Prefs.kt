@@ -18,10 +18,23 @@ object Prefs {
     fun setName(ctx: Context, v: String) = put(ctx, "name", v.trim())
 
     fun claudeKey(ctx: Context): String = str(ctx, "claude_key")
-    fun setClaudeKey(ctx: Context, v: String) = put(ctx, "claude_key", v.trim())
+    /** Removing the key forgets its expiry date too. */
+    fun setClaudeKey(ctx: Context, v: String) {
+        put(ctx, "claude_key", v.trim())
+        if (v.isBlank()) setKeyExpiry(ctx, null)
+    }
+
+    /** The day the Claude key stops working, as the Claude Console shows it; null when not set. */
+    fun keyExpiry(ctx: Context): LocalDate? = try { LocalDate.parse(str(ctx, "key_expiry")) } catch (e: Exception) { null }
+    fun setKeyExpiry(ctx: Context, v: LocalDate?) = put(ctx, "key_expiry", v?.toString() ?: "")
 
     fun geminiKey(ctx: Context): String = str(ctx, "gemini_key")
-    fun setGeminiKey(ctx: Context, v: String) = put(ctx, "gemini_key", v.trim())
+    /** A new key may see other models, so the saved ones are forgotten. */
+    fun setGeminiKey(ctx: Context, v: String) {
+        put(ctx, "gemini_key", v.trim())
+        setGeminiFlash(ctx, "")
+        setGeminiTts(ctx, "")
+    }
 
     /** The Gemini models found for the key, kept so they are not looked up again on every call. Empty: not found yet. */
     fun geminiFlash(ctx: Context): String = str(ctx, "gemini_flash")
@@ -55,7 +68,13 @@ object Prefs {
 
     /** The private repo that carries the weekly report out and the teacher file in. */
     fun dataRepo(ctx: Context): String = str(ctx, "data_repo", "engmmaidibici-glitch/cap-data")
-    fun setDataRepo(ctx: Context, v: String) = put(ctx, "data_repo", v.trim())
+    fun setDataRepo(ctx: Context, v: String) {
+        if (v.isBlank()) sp(ctx).edit().remove("data_repo").apply() else put(ctx, "data_repo", v.trim())
+    }
+
+    /** The hash of the report last uploaded for [weekId], "" when none was. */
+    fun reportHash(ctx: Context, weekId: String): String = str(ctx, "report_hash_$weekId")
+    fun setReportHash(ctx: Context, weekId: String, v: String) = put(ctx, "report_hash_$weekId", v)
 
     /** The four reminder times, «7:05» style text in storage; a missing or broken one is its default. */
     fun times(ctx: Context): ReminderTimes {

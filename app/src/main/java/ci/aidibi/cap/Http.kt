@@ -14,12 +14,12 @@ class Offline : Exception()
 class ApiError(val userMessageAr: String) : Exception(userMessageAr)
 
 /** Blocking UTF-8 JSON requests: never call from the main thread. */
-class Http {
-    fun get(url: String, headers: Map<String, String>): Resp = send("GET", url, headers, null)
+open class Http {
+    open fun get(url: String, headers: Map<String, String>): Resp = send("GET", url, headers, null)
 
-    fun post(url: String, headers: Map<String, String>, body: String): Resp = send("POST", url, headers, body)
+    open fun post(url: String, headers: Map<String, String>, body: String): Resp = send("POST", url, headers, body)
 
-    fun put(url: String, headers: Map<String, String>, body: String): Resp = send("PUT", url, headers, body)
+    open fun put(url: String, headers: Map<String, String>, body: String): Resp = send("PUT", url, headers, body)
 
     private fun send(method: String, url: String, headers: Map<String, String>, body: String?): Resp {
         var c: HttpURLConnection? = null

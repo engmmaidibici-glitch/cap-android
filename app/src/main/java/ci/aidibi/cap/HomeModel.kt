@@ -1,5 +1,6 @@
 package ci.aidibi.cap
 
+import java.time.temporal.ChronoUnit
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -85,6 +86,13 @@ object HomeModel {
      * The day's input for [DayPlan.build] from the stored days ([logs] may hold any dates). The last lesson is the
      * highest lesson done on a day before [today]; step names that are no longer steps are ignored.
      */
+    /**
+     * The days left on the Claude key (below 0: expired that long ago) once the home screen should warn, from
+     * 7 days before; null when there is nothing to say.
+     */
+    fun keyWarningDays(expiry: LocalDate?, today: LocalDate): Int? =
+        expiry?.let { ChronoUnit.DAYS.between(today, it).toInt() }?.takeIf { it <= 7 }
+
     fun dayInput(today: LocalDate, firstDay: LocalDate, logs: List<DayLog>, times: ReminderTimes): DayInput {
         val names = StepKind.values().associateBy { it.name }
         val done = logs.firstOrNull { it.date == today }?.doneSteps.orEmpty().mapNotNull { names[it] }.toSet()

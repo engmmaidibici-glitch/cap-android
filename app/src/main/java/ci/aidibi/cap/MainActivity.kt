@@ -41,6 +41,7 @@ class MainActivity : Activity() {
         build()
         Reminders.schedule(this)
         askToNotify()
+        SyncJob.run(this)
     }
 
     /** Once, on the first start (Android 13+). Refused, the app works the same and the widget is the signal. */
@@ -192,8 +193,7 @@ class MainActivity : Activity() {
         render()
     }
 
-    /** Settings arrive in Task 14. */
-    private fun openSettings() = soon()
+    private fun openSettings() = startActivity(Intent(this, SettingsActivity::class.java))
 
     private fun soon() {
         Toast.makeText(this, Txt.SOON, Toast.LENGTH_SHORT).show()

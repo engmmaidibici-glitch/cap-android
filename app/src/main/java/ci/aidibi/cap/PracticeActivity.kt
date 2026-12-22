@@ -25,6 +25,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.ExecutorService
@@ -170,6 +171,7 @@ abstract class PracticeActivity : Activity() {
         val d = db.day(day)
         db.saveDay(d.copy(practiceSec = d.practiceSec + add, doneSteps = d.doneSteps + step.name, lessonId = lessonId ?: d.lessonId))
         Reminders.stepDone(this)
+        if (LocalDate.now().dayOfWeek == DayOfWeek.SUNDAY) SyncJob.run(this)
     }
 
     /**
