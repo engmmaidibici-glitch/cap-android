@@ -1,0 +1,84 @@
+{
+  "models": [
+    {
+      "name": "models/gemini-2.5-flash",
+      "version": "001",
+      "displayName": "gemini-2.5-flash",
+      "supportedGenerationMethods": [
+        "generateContent",
+        "countTokens"
+      ]
+    },
+    {
+      "name": "models/gemini-2.5-pro-preview-tts",
+      "version": "001",
+      "displayName": "gemini-2.5-pro-preview-tts",
+      "supportedGenerationMethods": [
+        "generateContent",
+        "countTokens"
+      ]
+    },
+    {
+      "name": "models/gemini-2.5-flash-preview-tts",
+      "version": "001",
+      "displayName": "gemini-2.5-flash-preview-tts",
+      "supportedGenerationMethods": [
+        "generateContent",
+        "countTokens"
+      ]
+    },
+    {
+      "name": "models/gemini-3.8-flash",
+      "version": "001",
+      "displayName": "gemini-3.8-flash",
+      "supportedGenerationMethods": [
+        "generateContent",
+        "countTokens"
+      ]
+    },
+    {
+      "name": "models/gemini-3.8-flash-lite",
+      "version": "001",
+      "displayName": "gemini-3.8-flash-lite",
+      "supportedGenerationMethods": [
+        "generateContent",
+        "countTokens"
+      ]
+    },
+    {
+      "name": "models/gemini-3.8-flash-tts",
+      "version": "001",
+      "displayName": "gemini-3.8-flash-tts",
+      "supportedGenerationMethods": [
+        "generateContent",
+        "countTokens"
+      ]
+    },
+    {
+      "name": "models/gemini-3.8-flash-lite-tts",
+      "version": "001",
+      "displayName": "gemini-3.8-flash-lite-tts",
+      "supportedGenerationMethods": [
+        "generateContent",
+        "countTokens"
+      ]
+    },
+    {
+      "name": "models/gemini-flash-latest",
+      "version": "001",
+      "displayName": "gemini-flash-latest",
+      "supportedGenerationMethods": [
+        "generateContent",
+        "countTokens"
+      ]
+    },
+    {
+      "name": "models/gemini-embedding-001",
+      "version": "001",
+      "displayName": "gemini-embedding-001",
+      "supportedGenerationMethods": [
+        "embedContent"
+      ]
+    }
+  ]
+}

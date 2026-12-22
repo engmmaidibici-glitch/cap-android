@@ -1,0 +1,22 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "{\"heard\": \"Nous avons fait les levés\", \"unclear\": [\"levés\"], \"lang\": \"fr\"}"
+          }
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 120,
+    "candidatesTokenCount": 24,
+    "totalTokenCount": 144
+  },
+  "modelVersion": "gemini-3.8-flash"
+}
