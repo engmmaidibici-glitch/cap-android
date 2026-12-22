@@ -1,0 +1,11 @@
+Voici la version corrigée de ta journée.
+{
+  "better": "Ce matin, nous avons fait le décapage au PK 12. Ensuite, le chauffeur est parti à la carrière. Après, j'ai eu besoin du camion, mais il n'était pas là.",
+  "points": [
+    {"said": "nous faire le décapage", "better": "Nous avons fait le décapage.", "why": "ما حدث وانتهى يُقال بالماضي المركّب: avoir ثم اسم المفعول."},
+    {"said": "je besoin le camion", "better": "J'ai besoin du camion.", "why": "الجملة الفرنسية تحتاج فعلاً: avoir besoin de، و de + le تصبح du."},
+    {"said": "le chauffeur parti", "better": "Le chauffeur est parti.", "why": "الفعل partir يأخذ être في الماضي المركّب."},
+    {"said": "il dit moi", "better": "Il m'a dit.", "why": "ضمير المفعول يأتي قبل الفعل."}
+  ],
+  "unsure": ["le PK 12 ?", "la carrière ou le chantier ?"]
+}

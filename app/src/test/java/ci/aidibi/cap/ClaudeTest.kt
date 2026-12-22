@@ -88,6 +88,17 @@ class ClaudeTest {
         val r = ClaudeParse.raconte(raw)
         assertEquals("Ce matin, nous avons fait le décapage.", r.betterFr)
         assertEquals(listOf("nous faire le décapage", "je besoin le camion", "le chauffeur parti"), r.points.map { it.saidFr })
+        assertEquals(emptyList<String>(), r.unsure)
+    }
+
+    /** R27: what Claude is not sure of in the evening story goes to «للتحقق», never among the corrections. */
+    @Test fun raconteKeepsThreeAndSeparatesUnsure() {
+        val r = ClaudeParse.raconte(res("raconte_four_points.txt"))
+        assertTrue(r.betterFr.startsWith("Ce matin, nous avons fait le décapage au PK 12."))
+        assertEquals(3, r.points.size)
+        assertEquals(listOf("nous faire le décapage", "je besoin le camion", "le chauffeur parti"), r.points.map { it.saidFr })
+        assertEquals(listOf("le PK 12 ?", "la carrière ou le chantier ?"), r.unsure)
+        assertEquals(listOf("le PK ?"), ClaudeParse.raconte("{\"better\": \"Bien.\", \"unsure\": [\"\", \"le PK ?\", 3]}").unsure)
     }
 
     @Test fun unusableAnswersSayItInArabic() {
@@ -203,10 +214,24 @@ class ClaudeTest {
         val sos = Prompts.sos("بدي قلّه إنه الملف جاهز", scenario)
         assertTrue(sos.contains("بدي قلّه إنه الملف جاهز"))
         assertTrue(sos.contains(scenario.roleFr))
+        assertTrue(sos.contains(scenario.openingFr))
         val bilan = Prompts.bilan(history, lesson)
         assertTrue(bilan.contains("Moi: oui je besoin le profil en long"))
         assertTrue(bilan.contains(lesson.ruleFr))
         assertTrue(Prompts.raconte("aujourd'hui nous faire le décapage").contains("aujourd'hui nous faire le décapage"))
+    }
+
+    /** R28: the SOS sentence answers the last line said, so the prompt carries the conversation. */
+    @Test fun sosPromptSeesTheConversation() {
+        val talk = history + Turn(false, "Pour quand vous en avez besoin ?")
+        val p = Prompts.sos("بدي ياه قبل الجمعة", scenario, talk)
+        assertTrue(p.contains("Lui: Bonjour, vous m'avez appelé ?\nMoi: oui je besoin le profil en long\nLui: Pour quand vous en avez besoin ?\n>>>"))
+        assertTrue(p.indexOf("Pour quand vous en avez besoin ?") < p.indexOf("بدي ياه قبل الجمعة"))
+        assertTrue(Prompts.system(TeacherJson.DEFAULT, Prompts.SOS).contains("last line said"))
+    }
+
+    @Test fun raconteAsksForUnsure() {
+        assertTrue(Prompts.system(TeacherJson.DEFAULT, Prompts.RACONTE).contains("\"unsure\":[\"…\"]"))
     }
 
     @Test fun aTurnStaysOnOneLine() {

@@ -39,11 +39,15 @@ object Prompts {
         append("\n\nWrite your next line now.")
     }
 
-    fun sos(ar: String, s: Scenario): String = buildString {
+    /** [history] is the conversation so far, so the sentence answers the last line said. */
+    fun sos(ar: String, s: Scenario, history: List<Turn> = emptyList()): String = buildString {
         append("The other person: ").append(s.roleFr).append(" (").append(s.roleAr).append(")\n")
         append("Situation: ").append(s.titleAr).append('\n')
-        append("His goal: ").append(s.goalAr).append("\n\n")
-        append("What he wants to say, in Arabic:\n").append(quote(ar))
+        append("His goal: ").append(s.goalAr).append('\n')
+        append("Their first line was: ").append(s.openingFr).append("\n\n")
+        append("The conversation so far:\n")
+        append(if (history.isEmpty()) "(he has not answered their first line yet)" else quote(transcript(history)))
+        append("\n\nWhat he wants to say now, in Arabic:\n").append(quote(ar))
         append("\n\nGive the French sentence now.")
     }
 
@@ -113,8 +117,8 @@ Answer with exactly this JSON shape: {"fr":"…","ar":"…"}
 """.trim()
 
     private val SOS_TASK = """
-SOS, during the conversation. He got stuck and said in Arabic what he wants to say (from speech recognition, maybe dialect); the user message gives his words and the situation.
-- Give the simplest correct French sentence that says what he means in this situation. He will repeat it aloud right away, so keep it short (at most about 12 words), with common words, at his level; use the correct form of his recurring errors when it fits.
+SOS, during the conversation. He got stuck and said in Arabic what he wants to say (from speech recognition, maybe dialect); the user message gives the situation, the other person's first line, the conversation so far ("Lui:" lines are the other person's, "Moi:" lines are his) and his Arabic words.
+- Give the simplest correct French sentence that says what he means, as his next line: it must answer or follow the last line said. He will repeat it aloud right away, so keep it short (at most about 12 words), with common words, at his level; use the correct form of his recurring errors when it fits.
 - Keep his meaning: add nothing, leave out nothing important.
 - Speak as he would to that person (vous or tu, as fits the role).
 - "ar": the meaning of your French sentence in short formal Arabic.
@@ -134,9 +138,11 @@ Answer with exactly this JSON shape: {"points":[{"said":"…","better":"…","wh
     private val RACONTE_TASK = """
 Raconte ta journée (evening). He told his day aloud for about two minutes; the user message gives what speech recognition heard.
 - "better": his story, told better. Keep his meaning and his facts: add no event, detail or opinion he did not give. Write it one small step above his own French (if the teacher file says A2, write easy B1): short sentences, the passé composé for what happened, simple links (d'abord, ensuite, après, à la fin). He will listen to it and repeat it tomorrow morning, so keep it short: at most about 8 sentences.
-- "points": at most 3 of his errors, the most useful first. Each point: "said" = his words exactly as heard (only the part with the error), "better" = the correct form, "why" = the reason in one short sentence of formal Arabic. Only corrections you are certain of; leave out anything you are not sure of and anything that may come from the speech recognition. Ignore spelling, capitals, punctuation and endings that sound the same.
+- "points": at most 3 of his errors, the most useful first. Each point: "said" = his words exactly as heard (only the part with the error), "better" = the correct form, "why" = the reason in one short sentence of formal Arabic.
+- Only corrections you are certain of. If you are not sure that it is an error, not sure of the correct form, or it may come from the speech recognition rather than from him, put a short note in "unsure" (his words, then what to check, for example "le PK 12 ?"), never in "points".
+- Never correct what he said correctly: "better" must differ from "said". Ignore spelling, capitals, punctuation and endings that sound the same: he spoke, he did not write.
 - If he told it partly or wholly in Arabic, write "better" in French from what he meant, and give points only for his French.
-Answer with exactly this JSON shape: {"better":"…","points":[{"said":"…","better":"…","why":"…"}]}
+Answer with exactly this JSON shape: {"better":"…","points":[{"said":"…","better":"…","why":"…"}],"unsure":["…"]}
 """.trim()
 
     private val TASKS = mapOf(

@@ -15,8 +15,8 @@ data class Point(val saidFr: String, val betterFr: String, val whyAr: String)
 /** The review after a session: at most 3 sure corrections, phrases to learn, and what Claude was not sure of («للتحقق»). */
 data class Bilan(val points: List<Point>, val chunks: List<Phrase>, val unsure: List<String>)
 
-/** The better version of his evening story, and at most 3 corrections. */
-data class Raconte(val betterFr: String, val points: List<Point>)
+/** The better version of his evening story, at most 3 sure corrections, and what Claude was not sure of («للتحقق»). */
+data class Raconte(val betterFr: String, val points: List<Point>, val unsure: List<String> = emptyList())
 
 /**
  * Reads Claude's answers. Pure, so it is tested on recorded text. Every function returns a usable result or
@@ -41,9 +41,9 @@ object ClaudeParse {
         Bilan(points(o.optJSONArray("points")), phraseList(o.optJSONArray("chunks")).take(MAX_PHRASES), strings(o.optJSONArray("unsure")))
     }
 
-    /** {"better":"…","points":[…]}; "better" is required. */
+    /** {"better":"…","points":[…],"unsure":["…"]}; "better" is required. */
     fun raconte(raw: String): Raconte = read(raw) { o ->
-        Raconte(str(o, "better") ?: throw ApiError(Txt.CLAUDE_BAD_ANSWER), points(o.optJSONArray("points")))
+        Raconte(str(o, "better") ?: throw ApiError(Txt.CLAUDE_BAD_ANSWER), points(o.optJSONArray("points")), strings(o.optJSONArray("unsure")))
     }
 
     /** The answer text of a Messages API body: every text block, joined. */
@@ -149,9 +149,12 @@ class Claude(private val key: String, private val teacher: Teacher, private val 
     fun talk(s: Scenario, lesson: Lesson?, history: List<Turn>): Reply =
         ClaudeParse.reply(ask(Prompts.TALK, Prompts.talk(s, lesson, history)))
 
-    /** The French for what he said in Arabic; without Claude's Arabic, his own words stand for its meaning. */
-    fun sos(ar: String, s: Scenario): Phrase {
-        val r = ClaudeParse.reply(ask(Prompts.SOS, Prompts.sos(ar, s)))
+    /**
+     * The French for what he said in Arabic, as his answer to the last line of [history]; without Claude's
+     * Arabic, his own words stand for its meaning.
+     */
+    fun sos(ar: String, s: Scenario, history: List<Turn> = emptyList()): Phrase {
+        val r = ClaudeParse.reply(ask(Prompts.SOS, Prompts.sos(ar, s, history)))
         return Phrase(r.fr, r.ar.ifEmpty { ar.trim() })
     }
 
