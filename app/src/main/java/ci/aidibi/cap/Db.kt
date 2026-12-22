@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** Bump on every schema change. */
-private const val DB_VERSION = 2
+private const val DB_VERSION = 3
 
 /** What was done on one day. [doneSteps] holds step names such as "LESSON" or "TALK". */
 data class DayLog(
@@ -30,6 +30,9 @@ data class TurnRow(val fromMe: Boolean, val fr: String, val ar: String, val uncl
 /** A Sunday test: its recording (a path under filesDir), the French words heard, the seconds of speech and the pauses. */
 data class TestRow(val date: LocalDate, val audioFile: String, val words: Int, val seconds: Int, val pauses: Int)
 
+/** The sentences to listen to on [date] (chunk ids in order) and those already repeated. */
+data class ListenDay(val date: LocalDate, val lessonId: Int, val ids: List<String>, val counted: Set<String>)
+
 /**
  * The app's only database. Dates are ISO text, lists are comma-separated text, and the
  * started, ended and used_ts columns are epoch milliseconds.
@@ -47,11 +50,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
         db.execSQL("CREATE TABLE tests (date TEXT PRIMARY KEY, audio_file TEXT NOT NULL, words INTEGER NOT NULL, seconds INTEGER NOT NULL, pauses INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE teacher (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL)")
         db.execSQL("CREATE TABLE raconte (date TEXT PRIMARY KEY, heard_fr TEXT NOT NULL, better_fr TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE listen_day (date TEXT PRIMARY KEY, lesson_id INTEGER NOT NULL, ids TEXT NOT NULL, counted TEXT NOT NULL DEFAULT '')")
     }
 
     /** No real data exists before v1 is finished, so a new schema starts from empty tables. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        for (t in listOf("cards", "extra_chunks", "days", "sessions", "turns", "points", "missions", "tests", "teacher", "raconte"))
+        for (t in listOf("cards", "extra_chunks", "days", "sessions", "turns", "points", "missions", "tests", "teacher", "raconte", "listen_day"))
             db.execSQL("DROP TABLE IF EXISTS $t")
         onCreate(db)
     }
@@ -239,6 +243,21 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
     /** (heardFr, betterFr) of [date], or null when he told no story that evening. */
     fun raconteFor(date: LocalDate): Pair<String, String>? =
         query("SELECT heard_fr, better_fr FROM raconte WHERE date = ?", date.toString()) { it.getString(0) to it.getString(1) }.firstOrNull()
+
+    // listening
+    fun listenDay(date: LocalDate): ListenDay? =
+        query("SELECT lesson_id, ids, counted FROM listen_day WHERE date = ?", date.toString()) {
+            ListenDay(date, it.getInt(0), csv(it.getString(1)), csv(it.getString(2)).toSet())
+        }.firstOrNull()
+
+    fun saveListenDay(l: ListenDay) = replace("listen_day", ContentValues().apply {
+        put("date", l.date.toString())
+        put("lesson_id", l.lessonId)
+        put("ids", l.ids.joinToString(","))
+        put("counted", l.counted.joinToString(","))
+    })
+
+    private fun csv(s: String) = s.split(",").filter { it.isNotEmpty() }
 
     // teacher
     fun teacherJson(): String? = query("SELECT json FROM teacher WHERE id = 1") { it.getString(0) }.firstOrNull()

@@ -10,11 +10,15 @@ import android.widget.TextView
  * «الاستماع والترديد» (13:00): twelve sentences from his work, one at a time. Each plays when it appears; he holds
  * «ردّد» and says it back. With a Gemini key the repeat counts when 60 % of the words were heard; without one, or
  * when Gemini cannot be reached or refuses, a usable recording counts. «تخطّ» moves on without counting, and the
- * sentences left come round again. «تمّ» once all are repeated.
+ * sentences left come round again. A sentence missed twice counts at the next repeat. The day's set and what was
+ * repeated are kept in the database, so leaving and coming back goes on where he was; the step is saved as soon as
+ * all are repeated, and «تمّ» closes the screen.
  */
 class ListenActivity : PracticeActivity() {
     private var items: List<Chunk> = emptyList()
     private val counted = HashSet<String>()
+    private val misses = HashMap<String, Int>() // per sentence: answers from Gemini with too few of its words
+    private var lessonNo = 0
     private var index = 0
 
     private lateinit var scroll: ScrollView
@@ -32,34 +36,38 @@ class ListenActivity : PracticeActivity() {
         super.onCreate(b)
         val chunks = db.allChunks(bundle)
         val byId = chunks.associateBy { it.id }
-        val saved = b?.getStringArrayList(IDS)
-        items = saved?.mapNotNull { byId[it] } ?: newSet(chunks)
+        val row = db.listenDay(day) ?: newDay(chunks)
+        lessonNo = row.lessonId
+        items = row.ids.mapNotNull { byId[it] }
         if (items.isEmpty()) {
             finish()
             return
         }
-        b?.getStringArrayList(COUNTED)?.let { counted.addAll(it) }
-        index = (b?.getInt(INDEX) ?: 0).coerceIn(0, items.size - 1)
+        counted.addAll(row.counted)
+        val first = items.indexOfFirst { it.id !in counted }.coerceAtLeast(0)
+        index = (b?.getInt(INDEX) ?: first).coerceIn(0, items.size - 1)
         build()
         show()
     }
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        out.putStringArrayList(IDS, ArrayList(items.map { it.id }))
-        out.putStringArrayList(COUNTED, ArrayList(counted))
         out.putInt(INDEX, index)
     }
 
-    /** Today's sentences; the REPORT and TEST ones met for the first time get their card (R41). */
-    private fun newSet(chunks: List<Chunk>): List<Chunk> {
+    /**
+     * The day's first visit: its sentences are chosen and kept, and the REPORT and TEST ones met for the first
+     * time get their card (R41). Later visits of the day reuse them (R44).
+     */
+    private fun newDay(chunks: List<Chunk>): ListenDay {
         val logs = db.days(Prefs.firstDay(this), day)
         val plan = DayPlan.build(HomeModel.dayInput(day, Prefs.firstDay(this), logs, Prefs.times(this)))
         val today = logs.firstOrNull { it.date == day }
         val taken = if (today != null && StepKind.LESSON.name in today.doneSteps) today.lessonId else 0
-        val set = LexiconModel.listenSet(db.cards(), chunks, HomeModel.lessonNo(plan, bundle.lessons.size, taken), day)
+        val lesson = HomeModel.lessonNo(plan, bundle.lessons.size, taken)
+        val set = LexiconModel.listenSet(db.cards(), chunks, lesson, day)
         Lexicon.giveCards(db, set.filter { LexiconModel.entersByListening(it) }, day)
-        return set
+        return ListenDay(day, lesson, set.map { it.id }, emptySet()).also { db.saveListenDay(it) }
     }
 
     override fun notice(text: String, color: Int) {
@@ -129,18 +137,32 @@ class ListenActivity : PracticeActivity() {
             return
         }
         notice(Txt.LISTEN_HINT, pal.quiet)
+        // Missed twice already: this recording counts, whatever is heard (R42).
+        if (LexiconModel.counts(false, misses[item.id] ?: 0)) count(item)
         hear(
             heardSlot, pcm,
             after = { scroll.post { if (alive) scroll.fullScroll(View.FOCUS_DOWN) } },
             onFail = { count(item) }, // offline or refused: what he recorded counts (R33)
-        ) { h ->
-            if (LexiconModel.shadowed(item.fr, h.text)) count(item)
-            else if (item == items[index] && item.id !in counted) notice(Txt.SHADOW_MISS, pal.orangeInk)
+            onBlank = { check(item, "") },
+        ) { h -> check(item, h.text) }
+    }
+
+    /** Gemini answered: the repeat counts, or it is one more miss of this sentence. */
+    private fun check(item: Chunk, heard: String) {
+        if (item.id in counted) return
+        val before = misses[item.id] ?: 0
+        if (LexiconModel.counts(LexiconModel.shadowed(item.fr, heard), before)) {
+            count(item)
+        } else {
+            misses[item.id] = before + 1
+            if (item == items[index]) notice(Txt.SHADOW_MISS, pal.orangeInk)
         }
     }
 
     private fun count(item: Chunk) {
         counted.add(item.id)
+        db.saveListenDay(ListenDay(day, lessonNo, items.map { it.id }, counted))
+        if (finished()) markDone(StepKind.LISTEN) // saved even if he leaves without «تمّ»
         if (item == items[index]) notice(Txt.SHADOW_COUNTED, pal.green)
         refresh()
     }
@@ -170,8 +192,6 @@ class ListenActivity : PracticeActivity() {
     }
 
     private companion object {
-        const val IDS = "ids"
-        const val COUNTED = "counted"
         const val INDEX = "index"
     }
 }

@@ -322,9 +322,9 @@ abstract class PracticeActivity : Activity() {
      * Sends a usable recording to Gemini off the main thread and shows the answer in [slot]: a waiting line,
      * then «سمعتُك تقول:» (when [bubble]) and [onHeard]; or the Arabic error with «أعد الإرسال», which sends the
      * same recording again, so nothing he said is lost on a weak network. [after] runs once the slot changed.
-     * [onFail] runs when Gemini could not be reached or refused. Without a Gemini key the slot stays hidden. Arabic or broken answers are shown as they are, never thrown.
+     * [onFail] runs when Gemini could not be reached or refused, [onBlank] when it heard no words. Without a Gemini key the slot stays hidden. Arabic or broken answers are shown as they are, never thrown.
      */
-    protected fun hear(slot: LinearLayout, pcm: ShortArray, bubble: Boolean = true, after: () -> Unit = {}, onFail: () -> Unit = {}, onHeard: (Heard) -> Unit = {}) {
+    protected fun hear(slot: LinearLayout, pcm: ShortArray, bubble: Boolean = true, after: () -> Unit = {}, onFail: () -> Unit = {}, onBlank: () -> Unit = {}, onHeard: (Heard) -> Unit = {}) {
         val g = gemini
         if (g == null || work.isShutdown) {
             slot.visibility = View.GONE
@@ -354,10 +354,13 @@ abstract class PracticeActivity : Activity() {
                 val h = heard
                 when {
                     h == null -> {
-                        slot.addView(problem(error ?: Txt.UNEXPECTED) { hear(slot, pcm, bubble, after, onFail, onHeard) }, lp(MATCH, WRAP))
+                        slot.addView(problem(error ?: Txt.UNEXPECTED) { hear(slot, pcm, bubble, after, onFail, onBlank, onHeard) }, lp(MATCH, WRAP))
                         onFail()
                     }
-                    h.text.isBlank() -> slot.addView(label(Txt.NOT_HEARD, 13f, pal.orangeInk, 600, 2), lp(MATCH, WRAP))
+                    h.text.isBlank() -> {
+                        slot.addView(label(Txt.NOT_HEARD, 13f, pal.orangeInk, 600, 2), lp(MATCH, WRAP))
+                        onBlank()
+                    }
                     else -> {
                         if (bubble) slot.addView(heardBubble(h), lp(MATCH, WRAP, l = dp(32))) else slot.visibility = View.GONE
                         onHeard(h)

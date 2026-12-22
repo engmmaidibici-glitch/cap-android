@@ -14,6 +14,7 @@ enum class LexTab { DUE, LESSON, TALK, REPORT }
 object LexiconModel {
     const val LISTEN_SIZE = 12
     private const val NEW_PER_SET = 2
+    private const val MAX_MISSES = 2
 
     private val marks = Regex("[\\p{Mn}\u0640]")
     private val notWord = Regex("[^\\p{L}\\p{Nd}]+")
@@ -23,12 +24,12 @@ object LexiconModel {
     fun entersByListening(c: Chunk): Boolean = c.source == Source.REPORT || c.source == Source.TEST
 
     /**
-     * The sentences of the day, never one with «…» or "+": today's lesson, then the cards due (the longest overdue
+     * The sentences of the day, never a template with «…» or " + ": today's lesson, then the cards due (the longest overdue
      * first), then up to two REPORT or TEST chunks not met yet, then other carded chunks, then any other, up to
      * [LISTEN_SIZE]. Within a group the order is shuffled by the date, so the same day gives the same list.
      */
     fun listenSet(cards: List<Card>, chunks: List<Chunk>, lessonId: Int, date: LocalDate): List<Chunk> {
-        val pool = chunks.filter { '…' !in it.fr && '+' !in it.fr }
+        val pool = chunks.filter { '…' !in it.fr && " + " !in it.fr } // "PK 12+350" is a whole sentence
             .sortedBy { it.id }
             .distinctBy { it.id }
             .distinctBy { norm(it.fr) }
@@ -94,6 +95,12 @@ object LexiconModel {
 
     /** A repeat heard by Gemini counts from 60 % of the words. */
     fun shadowed(sentence: String, heard: String): Boolean = overlap(sentence, heard) >= 0.6 - 1e-9
+
+    /**
+     * Whether a usable repeat that Gemini can check counts: enough words heard, or he already missed this sentence
+     * twice, so that one Gemini keeps mishearing never blocks the step.
+     */
+    fun counts(overlapOk: Boolean, misses: Int): Boolean = overlapOk || misses >= MAX_MISSES
 
     /** What the speaker says for a chunk: never «…» nor "+ infinitif" aloud (R30b). */
     fun speech(fr: String): String = fr.replace("…", "").replace(infinitive, "").trim()

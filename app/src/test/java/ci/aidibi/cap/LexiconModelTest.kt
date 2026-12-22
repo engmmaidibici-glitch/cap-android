@@ -42,9 +42,16 @@ class LexiconModelTest {
 
     @Test fun listenSetSkipsBlanksAndDuplicates() {
         val s = set(chunks = all + lesson3 + chunk("copy", "phrase l3-1", lesson = 3))
-        assertTrue(s.none { '…' in it.fr || '+' in it.fr })
+        assertTrue(s.none { '…' in it.fr || " + " in it.fr })
         assertEquals(12, s.map { it.id }.toSet().size)
         assertEquals(12, s.map { it.fr }.toSet().size)
+    }
+
+    @Test fun listenSetKeepsPointKilometresButNotInfinitiveTemplates() {
+        val pk = chunk("pk", "On est au PK 12+350.", lesson = 3)
+        val s = set(chunks = all + pk).map { it.id }
+        assertTrue("pk" in s)
+        assertFalse("b-2" in s)
     }
 
     @Test fun listenSetTakesDueCardsOldestFirstThenTwoNewReportsThenOtherCards() {
@@ -148,6 +155,13 @@ class LexiconModelTest {
     @Test fun overlapCountsDistinctWordsWithoutAccentsOrPunctuation() {
         assertEquals(1.0, LexiconModel.overlap("J’ai vérifié, j'ai vérifié !", "j'ai verifie"), 0.001)
         assertEquals(0.5, LexiconModel.overlap("Oui oui non.", "OUI oui oui"), 0.001)
+    }
+
+    @Test fun aSentenceMissedTwiceCountsAtTheNextRepeat() {
+        assertTrue(LexiconModel.counts(true, 0))
+        assertFalse(LexiconModel.counts(false, 0))
+        assertFalse(LexiconModel.counts(false, 1))
+        assertTrue(LexiconModel.counts(false, 2))
     }
 
     // what the speaker says
