@@ -2,6 +2,7 @@ package ci.aidibi.cap
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -232,6 +233,25 @@ class ClaudeTest {
 
     @Test fun raconteAsksForUnsure() {
         assertTrue(Prompts.system(TeacherJson.DEFAULT, Prompts.RACONTE).contains("\"unsure\":[\"…\"]"))
+    }
+
+    /** Review fix 2: the talk lasts its 10 minutes; reaching the goal leads to the next point, not to a goodbye. */
+    @Test fun talkKeepsGoing() {
+        val p = Prompts.system(TeacherJson.DEFAULT, Prompts.TALK)
+        assertFalse(p.contains("close in one short sentence"))
+        assertFalse(p.contains("natural end"))
+        assertTrue(p.contains("When his goal is reached, do not end the talk: move to the next natural point of the same work situation"))
+    }
+
+    /** Review fix 1: a «للتحقق» line can be settled from the weekly report alone. */
+    @Test fun unsureIsASelfContainedFrenchLine() {
+        for (task in listOf(Prompts.BILAN, Prompts.RACONTE)) {
+            val p = Prompts.system(TeacherJson.DEFAULT, task)
+            assertTrue(task, p.contains("one self-contained line, written in French"))
+            assertTrue(task, p.contains("his exact words in « », then → and the candidate correct form in « », then ? and the doubt in a few words"))
+            assertTrue(task, p.contains("«on a fini les levés hier» → «on a fini les relevés hier» ? levé ou relevé, peut-être la reconnaissance vocale."))
+            assertFalse(task, p.contains("\"les levés ?\"") || p.contains("\"le PK 12 ?\""))
+        }
     }
 
     @Test fun aTurnStaysOnOneLine() {

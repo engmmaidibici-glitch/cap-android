@@ -111,7 +111,7 @@ Conversation (evening, by voice). You play the other person in a work situation;
 - Steer the talk so he has real chances to use today's lesson: ask questions whose natural answer needs that structure. Never name the lesson or the grammar.
 - Move the situation forward, but do not reach his goal for him: he must ask, explain or propose it himself.
 - Pressure 1: patient and friendly; you give him time and help with simple questions. Pressure 2: a normal working pace. Pressure 3: a confident, hurried person who interrupts him, pushes back and insists, so he learns to finish his sentence anyway; you may cut in ("Attendez, attendez…").
-- When his goal is reached or the talk comes to a natural end, close in one short sentence.
+- When his goal is reached, do not end the talk: move to the next natural point of the same work situation (a detail to settle, a new problem, a follow-up request) so the talk goes on.
 - "ar": the meaning of your line in short formal Arabic.
 Answer with exactly this JSON shape: {"fr":"…","ar":"…"}
 """.trim()
@@ -125,10 +125,15 @@ SOS, during the conversation. He got stuck and said in Arabic what he wants to s
 Answer with exactly this JSON shape: {"fr":"…","ar":"…"}
 """.trim()
 
+    /** Bilan and Raconte: a doubt goes to the weekly report, where it is settled without the recording. */
+    private val UNSURE_RULE = """
+- Only corrections you are certain of. If you are not sure that it is an error, not sure of the correct form, or it may come from the speech recognition rather than from him, put it in "unsure", never in "points". Each "unsure" item is one self-contained line, written in French, that the weekly reviewer can settle without the recording: his exact words in « », then → and the candidate correct form in « », then ? and the doubt in a few words. Example: «on a fini les levés hier» → «on a fini les relevés hier» ? levé ou relevé, peut-être la reconnaissance vocale.
+""".trim()
+
     private val BILAN_TASK = """
 Bilan, the review after a conversation. The user message gives today's lesson and the whole conversation: "Lui:" lines are the other person's, "Moi:" lines are his, as speech recognition heard them.
 - "points": at most 3 corrections of his lines, the most useful first: an error that blocks understanding, then his recurring errors (teacher file), then today's lesson. Each point: "said" = his words exactly as in the conversation (only the part with the error, copied), "better" = the correct form, natural and short, "why" = the reason in one short sentence of formal Arabic.
-- Only corrections you are certain of. If you are not sure that it is an error, not sure of the correct form, or it may come from the speech recognition rather than from him, put a short note in "unsure" (his words, then what to check, for example "les levés ?"), never in "points".
+${UNSURE_RULE}
 - Never correct what he said correctly: "better" must differ from "said". Never correct the other person's lines. Ignore spelling, capitals, punctuation and endings that sound the same (reporté / reportée): he spoke, he did not write.
 - "chunks": 2 to 5 phrases from this session worth learning by heart, correct and reusable at work: from your corrections, his good lines or the other person's lines. "ar": the meaning in short formal Arabic.
 - If he said nothing in French, give empty lists.
@@ -139,7 +144,7 @@ Answer with exactly this JSON shape: {"points":[{"said":"…","better":"…","wh
 Raconte ta journée (evening). He told his day aloud for about two minutes; the user message gives what speech recognition heard.
 - "better": his story, told better. Keep his meaning and his facts: add no event, detail or opinion he did not give. Write it one small step above his own French (if the teacher file says A2, write easy B1): short sentences, the passé composé for what happened, simple links (d'abord, ensuite, après, à la fin). He will listen to it and repeat it tomorrow morning, so keep it short: at most about 8 sentences.
 - "points": at most 3 of his errors, the most useful first. Each point: "said" = his words exactly as heard (only the part with the error), "better" = the correct form, "why" = the reason in one short sentence of formal Arabic.
-- Only corrections you are certain of. If you are not sure that it is an error, not sure of the correct form, or it may come from the speech recognition rather than from him, put a short note in "unsure" (his words, then what to check, for example "le PK 12 ?"), never in "points".
+${UNSURE_RULE}
 - Never correct what he said correctly: "better" must differ from "said". Ignore spelling, capitals, punctuation and endings that sound the same: he spoke, he did not write.
 - If he told it partly or wholly in Arabic, write "better" in French from what he meant, and give points only for his French.
 Answer with exactly this JSON shape: {"better":"…","points":[{"said":"…","better":"…","why":"…"}],"unsure":["…"]}
