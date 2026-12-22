@@ -91,6 +91,99 @@ object Txt {
     const val YOUR_PHRASES = "جملك لليوم"
     const val MJ_GOAL = "استمع إلى ثلاث جمل على الأقل وردّد كلاً منها."
 
+    // Conversation (artboard 3)
+    const val PRESSURE = "الضغط: "
+    const val PRESSURE_LOW = "هادئ"
+    const val PRESSURE_MID = "متوسط"
+    const val PRESSURE_HIGH = "مرتفع"
+    const val TRANSLATION = "الترجمة"
+    const val UNCLEAR_WORD = "كلمة تحتاج انتباهاً:"
+    const val SAY_IN_ARABIC = "قُلها بالعربية"
+    const val END = "إنهاء"
+    const val SOS_HINT = "اضغط مطوّلاً وقل بالعربية ما تريد قوله."
+    const val SAY_THIS = "قل:"
+    const val SOS_REPEAT = "ردّدها الآن بالفرنسية: اضغط مطوّلاً وتحدّث."
+    const val REPLYING = "لحظة، يحضّر الطرف الآخر ردّه…"
+    const val SOS_WORKING = "لحظة، أحضّر لك الجملة بالفرنسية…"
+    const val BILAN_WORKING = "Claude يكتب حصيلة الجلسة…"
+    const val WAIT_TURN = "لحظة، انتظر انتهاء الردّ ثم تحدّث."
+    const val RETRY = "إعادة المحاولة"
+    const val OFFLINE_KEPT = "لا يوجد اتصال. ما قلتَه محفوظ، أعد المحاولة حين يعود الاتصال."
+    const val TALK_DONE = "أنجزتَ محادثة اليوم. تابِع إن شئت."
+    const val MAKEUP_DONE = "أنجزتَ التعويض. تابِع إن شئت."
+    const val NEED_GEMINI = "المحادثة تحتاج مفتاح Gemini ليسمعك التطبيق. أضِفه من الإعدادات."
+    const val LAST_TIME = "تذكّر تصحيحات المرة الماضية"
+
+    // Review after the conversation (artboard 4)
+    const val BILAN_TITLE = "حصيلة الجلسة"
+    const val SPOKE = "تحدّثت"
+    const val SENTENCES = "جملة"
+    const val NO_ERROR = "بلا خطأ"
+    const val YOU_SAID = "قلتَ:"
+    const val LISTEN_BETTER = "استمع إلى الجملة الصحيحة"
+    const val NO_POINTS = "لا تصحيح مؤكَّد في هذه الجلسة."
+    const val REDO_TOMORROW = "أعِدها غداً مع التصحيحات"
+
+    // The evening story and Sunday's test
+    const val RACONTE_PROMPT = "احكِ يومك بالفرنسية: ماذا فعلتَ اليوم في العمل؟"
+    const val RACONTE_HINT = "تكلّم دقيقتين تقريباً، ولا تتوقّف لتصحّح نفسك. اضغط «ابدأ التسجيل»، ثم «إنهاء التسجيل» حين تنتهي."
+    const val START_REC = "ابدأ التسجيل"
+    const val TAP_TO_START = "اضغط «ابدأ التسجيل» وتحدّث."
+    const val STOP_REC = "إنهاء التسجيل"
+    const val RECORDING_LONG = "أسمعك… اضغط «إنهاء التسجيل» حين تنتهي."
+    const val RACONTE_SHORT = "سُجّلت قصتك. احكِ دقيقة على الأقل ليُحسب التمرين."
+    const val RACONTE_DONE = "أنجزتَ «احكِ يومك»."
+    const val RACONTE_GOAL = "سجّل دقيقة على الأقل من قصة يومك أولاً."
+    const val RACONTE_NEED_GEMINI = "حُسب تسجيلك. أضف مفتاح Gemini من الإعدادات لتحصل على النسخة الأفضل."
+    const val BETTER_WORKING = "Claude يكتب النسخة الأفضل…"
+    const val BETTER_VERSION = "النسخة الأفضل"
+    const val BETTER_TOMORROW = "ستسمعها صباح الغد في «جُمل يومك»."
+    const val TEST_TITLE = "اختبار الأحد"
+    const val TEST_HINT = "تكلّم بحرّية ثلاث دقائق تقريباً. اضغط «ابدأ التسجيل»، ثم «إنهاء التسجيل» حين تنتهي."
+    const val TEST_SHORT = "حُفظ التسجيل. تكلّم دقيقتين على الأقل ليُحسب الاختبار."
+    const val TEST_DONE = "أنجزتَ اختبار الأحد."
+    const val TEST_GOAL = "سجّل دقيقتين على الأقل من الكلام أولاً."
+    const val TEST_KEPT = "عندك اليوم تسجيل أطول، وهو المحفوظ."
+    const val TEST_NOT_SAVED = "تعذّر حفظ التسجيل على الهاتف. أعد المحاولة."
+    const val TEST_COUNTING = "لحظة، أعدّ كلماتك…"
+    const val TEST_OFFLINE = "لا يوجد اتصال. التسجيل محفوظ، أعد الإرسال لعدّ الكلمات."
+    const val TEST_NEED_GEMINI = "حُفظ التسجيل. أضف مفتاح Gemini من الإعدادات لعدّ الكلمات."
+    const val EXAMINER_HINT = "ما المطلوب:"
+    const val WAIT_WORK = "لحظة، انتظر حتى ينتهي العمل على تسجيلك."
+
+    // The «تحدّث» tab
+    const val TALK_TAB_HINT = "اختر موقفاً من عملك وتحدّث. تُحسب الدقائق في محادثة اليوم."
+    const val TEST_CARD_HINT = "تسجيل واحد عن أسبوعك في العمل"
+
+    /** «الضغط: متوسط» */
+    fun pressure(level: Int): String = PRESSURE + when {
+        level <= 1 -> PRESSURE_LOW
+        level == 2 -> PRESSURE_MID
+        else -> PRESSURE_HIGH
+    }
+
+    /** «6 د»: the minutes of the review. */
+    fun minutesShort(n: Int): String = "$n د"
+
+    /** «3 نقاط تتذكّرها», with the Arabic number agreement. */
+    fun pointsTitle(n: Int): String = when (n) {
+        1 -> "نقطة واحدة تتذكّرها"
+        2 -> "نقطتان تتذكّرهما"
+        in 3..10 -> "$n نقاط تتذكّرها"
+        else -> "$n نقطة تتذكّرها"
+    }
+
+    /** «4 قوالب أُضيفت إلى المفردات», with the Arabic number agreement. */
+    fun chunksAdded(n: Int): String = when (n) {
+        1 -> "قالب واحد أُضيف إلى المفردات"
+        2 -> "قالبان أُضيفا إلى المفردات"
+        in 3..10 -> "$n قوالب أُضيفت إلى المفردات"
+        else -> "$n قالباً أُضيف إلى المفردات"
+    }
+
+    /** «عدد الكلمات: 312» */
+    fun wordsCount(n: Int): String = "عدد الكلمات بالفرنسية: $n"
+
     /** «الدرس 1 من 20» */
     fun lessonOf(n: Int, of: Int): String = "الدرس $n من $of"
 

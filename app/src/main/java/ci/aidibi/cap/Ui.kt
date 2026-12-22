@@ -220,3 +220,58 @@ fun Context.meter(share: Float, color: Int, track: Int, h: Int = 8): LinearLayou
     weightSum = 1f
     addView(View(context).apply { background = shape(color, dp(h).toFloat()) }, LinearLayout.LayoutParams(0, dp(h), if (s > 0f) s.coerceAtLeast(0.02f) else 0f))
 }
+
+/** A small rounded tag, as artboard 3's «الضغط: متوسط». */
+fun Context.chip(text: String, fill: Int, ink: Int): TextView = label(text, 12f, ink, 700).apply {
+    background = shape(fill, dp(999).toFloat())
+    setPadding(dp(10), dp(6), dp(10), dp(6))
+}
+
+/**
+ * Children side by side, [gap] apart, wrapping onto new lines as artboard 4's chips; it follows the layout
+ * direction, so in the app the first child sits on the right.
+ */
+class Flow(ctx: Context, private val gap: Int) : ViewGroup(ctx) {
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val width = View.MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
+        var x = 0
+        var y = 0
+        var lineH = 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == View.GONE) continue
+            c.measure(View.MeasureSpec.makeMeasureSpec(maxOf(0, width), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            if (x > 0 && x + c.measuredWidth > width) {
+                x = 0
+                y += lineH + gap
+                lineH = 0
+            }
+            x += c.measuredWidth + gap
+            lineH = maxOf(lineH, c.measuredHeight)
+        }
+        setMeasuredDimension(View.MeasureSpec.getSize(widthSpec), View.resolveSize(y + lineH + paddingTop + paddingBottom, heightSpec))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val width = r - l - paddingLeft - paddingRight
+        val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+        var x = 0
+        var y = paddingTop
+        var lineH = 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == View.GONE) continue
+            val w = c.measuredWidth
+            val h = c.measuredHeight
+            if (x > 0 && x + w > width) {
+                x = 0
+                y += lineH + gap
+                lineH = 0
+            }
+            val left = if (rtl) paddingLeft + width - x - w else paddingLeft + x
+            c.layout(left, y, left + w, y + h)
+            x += w + gap
+            lineH = maxOf(lineH, h)
+        }
+    }
+}

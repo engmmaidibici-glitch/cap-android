@@ -77,6 +77,20 @@ object Prefs {
     fun dark(ctx: Context): Int = sp(ctx).getInt("dark", 0).coerceIn(0, 2)
     fun setDark(ctx: Context, v: Int) { sp(ctx).edit().putInt("dark", v.coerceIn(0, 2)).apply() }
 
+    /**
+     * «أعِدها غداً مع التصحيحات»: the scenario to talk again on [date], with the session whose corrections are
+     * recalled before it starts; null when none was asked for that date.
+     */
+    fun repeatFor(ctx: Context, date: LocalDate): Pair<String, Long>? {
+        if (str(ctx, "repeat_date") != date.toString()) return null
+        val id = str(ctx, "repeat_id").ifBlank { return null }
+        return id to sp(ctx).getLong("repeat_session", 0L)
+    }
+
+    fun setRepeat(ctx: Context, date: LocalDate, scenarioId: String, sessionId: Long) {
+        sp(ctx).edit().putString("repeat_date", date.toString()).putString("repeat_id", scenarioId).putLong("repeat_session", sessionId).apply()
+    }
+
     /** The day the app was first opened, saved then; a missed day can only come after it. */
     fun firstDay(ctx: Context): LocalDate {
         val saved = try { LocalDate.parse(str(ctx, "first_day")) } catch (e: Exception) { null }

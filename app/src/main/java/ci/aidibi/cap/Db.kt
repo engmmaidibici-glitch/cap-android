@@ -24,6 +24,12 @@ data class DayLog(
     val talkDone: Boolean get() = "TALK" in doneSteps
 }
 
+/** One stored line of a session: [fromMe] is him; [ar] is the other side's Arabic ("" for his lines). */
+data class TurnRow(val fromMe: Boolean, val fr: String, val ar: String, val unclear: List<String>)
+
+/** A Sunday test: its recording (a path under filesDir), the French words heard, the seconds of speech and the pauses. */
+data class TestRow(val date: LocalDate, val audioFile: String, val words: Int, val seconds: Int, val pauses: Int)
+
 /**
  * The app's only database. Dates are ISO text, lists are comma-separated text, and the
  * started, ended and used_ts columns are epoch milliseconds.
@@ -126,7 +132,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
     })
 
     // sessions
-    /** Starts a session counted for [date] and returns its id. */
+    /** Starts a session counted for [date] and returns its id. [kind] is one of the KIND_ names. */
     fun newSession(kind: String, scenarioId: String?, date: LocalDate): Long =
         writableDatabase.insertOrThrow("sessions", null, ContentValues().apply {
             put("date", date.toString())
@@ -146,6 +152,29 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
             put("unclear", unclear.joinToString(",") { it.replace(',', ' ') })
         })
     }
+
+    /** The lines of a session, in the order they were said. */
+    fun turns(sessionId: Long): List<TurnRow> =
+        query("SELECT from_me, fr, ar, unclear FROM turns WHERE session_id = ? ORDER BY id", sessionId.toString()) {
+            TurnRow(it.getInt(0) != 0, it.getString(1), it.getString(2), it.getString(3).split(",").map { w -> w.trim() }.filter { w -> w.isNotEmpty() })
+        }
+
+    fun endSession(id: Long, ts: Long) {
+        writableDatabase.update("sessions", ContentValues().apply { put("ended", ts) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    /** The scenario of the last conversation started on [date] (a talk or a makeup), if any. */
+    fun lastScenarioId(date: LocalDate): String? =
+        query(
+            "SELECT scenario_id FROM sessions WHERE date = ? AND kind IN (?, ?) AND scenario_id IS NOT NULL ORDER BY id DESC LIMIT 1",
+            date.toString(), KIND_TALK, KIND_MAKEUP,
+        ) { it.getString(0) }.firstOrNull()
+
+    /** The corrections of a session: the sure ones shown after it, or ([unsure]) those kept for the weekly «للتحقق». */
+    fun points(sessionId: Long, unsure: Boolean = false): List<Point> =
+        query("SELECT said_fr, better_fr, why_ar FROM points WHERE session_id = ? AND unsure = ? ORDER BY id", sessionId.toString(), if (unsure) "1" else "0") {
+            Point(it.getString(0), it.getString(1), it.getString(2))
+        }
 
     fun addPoint(sessionId: Long, saidFr: String, betterFr: String, whyAr: String, unsure: Boolean) {
         writableDatabase.insert("points", null, ContentValues().apply {
@@ -179,6 +208,26 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
     fun usedMissionIds(): Set<String> =
         query("SELECT DISTINCT chunk_id FROM missions WHERE used_ts IS NOT NULL") { it.getString(0) }.toSet()
 
+    // Sunday tests
+    /** One test per date: a new one replaces it. */
+    fun saveTest(t: TestRow) = replace("tests", ContentValues().apply {
+        put("date", t.date.toString())
+        put("audio_file", t.audioFile)
+        put("words", t.words)
+        put("seconds", t.seconds)
+        put("pauses", t.pauses)
+    })
+
+    fun test(date: LocalDate): TestRow? =
+        query("SELECT $testCols FROM tests WHERE date = ?", date.toString()) { readTest(it) }.firstOrNull()
+
+    /** Every test, oldest first. */
+    fun tests(): List<TestRow> = query("SELECT $testCols FROM tests ORDER BY date") { readTest(it) }
+
+    private val testCols = "date, audio_file, words, seconds, pauses"
+
+    private fun readTest(c: Cursor) = TestRow(LocalDate.parse(c.getString(0)), c.getString(1), c.getInt(2), c.getInt(3), c.getInt(4))
+
     // raconte
     /** The evening story of [date]: what Gemini heard and Claude's better version, read by the next morning's Mon jour. */
     fun saveRaconte(date: LocalDate, heardFr: String, betterFr: String) = replace("raconte", ContentValues().apply {
@@ -198,4 +247,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "cap.db", null
         put("id", 1)
         put("json", s)
     })
+
+    companion object {
+        /** The kinds of sessions: a conversation (the day's or a free one), a makeup, the evening story, Sunday's test. */
+        const val KIND_TALK = "TALK"
+        const val KIND_MAKEUP = "MAKEUP"
+        const val KIND_RACONTE = "RACONTE"
+        const val KIND_TEST = "TEST"
+    }
 }

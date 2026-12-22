@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         content.removeAllViews()
         val page = when (tab) {
             0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed, ::speak).build()
-            1 -> placeholder(Txt.TAB_TALK)
+            1 -> TalkTab(this, pal, db, bundle, ::openTalk).build()
             2 -> placeholder(Txt.TAB_WORDS)
             else -> placeholder(Txt.TAB_PROGRESS)
         }
@@ -133,20 +133,29 @@ class MainActivity : Activity() {
         item(3, R.drawable.ic_chart, Txt.TAB_PROGRESS)
     }
 
-    /** The other tabs until Tasks 10 to 12 build them: the title as on their artboards, and «قريباً». */
+    /** The other tabs until Tasks 11 and 12 build them: the title as on their artboards, and «قريباً». */
     private fun placeholder(title: String): View = column().apply {
         setPadding(dp(16), dp(20), dp(16), dp(10))
         addView(label(title, 24f, pal.ink, 700), lp(MATCH, WRAP))
         addView(label(Txt.SOON, 15f, pal.quiet, 500), lp(MATCH, WRAP, t = dp(12)))
     }
 
-    /** «ابدأ»: the lesson and Mon jour have their screens; the other steps come with Tasks 10 and 11. */
+    /** «ابدأ»: the lesson, Mon jour and the talk steps have their screens; listening and review come with Task 11. */
     private fun start(s: Step, lessonNo: Int) {
         when (s.kind) {
             StepKind.LESSON -> startActivity(Intent(this, LessonActivity::class.java).putExtra(LessonActivity.EXTRA_LESSON, lessonNo))
             StepKind.MON_JOUR -> startActivity(Intent(this, MonJourActivity::class.java))
-            else -> soon()
+            else -> TalkModel.modeFor(s.kind, LocalDate.now())?.let { openTalk(it, null) } ?: soon()
         }
+    }
+
+    /**
+     * The talk screens: a conversation (the day's, a makeup, or [scenarioId] chosen in the «تحدّث» tab), or the
+     * long recordings of the story and Sunday's test.
+     */
+    private fun openTalk(mode: TalkMode, scenarioId: String?) {
+        val screen = if (mode == TalkMode.RACONTE || mode == TalkMode.SUNDAY_TEST) RaconteActivity::class.java else TalkActivity::class.java
+        startActivity(Intent(this, screen).putExtra(TalkActivity.EXTRA_MODE, mode.name).putExtra(TalkActivity.EXTRA_SCENARIO, scenarioId))
     }
 
     /** «استعملتُها»: the mission's time of use, and the step done for today. */

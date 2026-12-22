@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -19,6 +20,7 @@ import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -29,10 +31,11 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * What the practice screens share (the lesson and Mon jour; later ones can reuse it): a header with «رجوع»,
- * a scrolling page and a bottom bar; hold-to-talk recording on its own audio thread; the French voice;
- * Gemini's ears off the main thread; and the active-time clock (R31), added to the day's practice when the
- * screen is left. Network answers that come after the screen is gone are dropped.
+ * What the practice screens share (the lesson, Mon jour, the conversation, the story, Sunday's test and the
+ * review): a header with «رجوع», a scrolling page and a bottom bar; hold-to-talk and tap-to-talk recording on
+ * its own audio thread; the French voice; Gemini's ears off the main thread; and the active-time clock (R31),
+ * added to the day's practice when the screen is left. Network answers that come after the screen is gone are
+ * dropped.
  */
 abstract class PracticeActivity : Activity() {
     protected lateinit var pal: Pal
@@ -52,6 +55,8 @@ abstract class PracticeActivity : Activity() {
     private var holder: View? = null // the button held down to record now
     private var holderLook: ((Boolean) -> Unit)? = null
     private var onRecorded: ((ShortArray) -> Unit)? = null
+    private var tapMode = false // the recording now was started by a tap and ends with the next one
+    private var recordFrom = 0L
     private var page: View? = null
 
     /** When the screen was opened: its practice counts for that date, even after midnight. */
@@ -66,6 +71,9 @@ abstract class PracticeActivity : Activity() {
 
     /** A short line for the whole screen (mic refused, nothing heard), shown in its bottom bar. */
     protected abstract fun notice(text: String, color: Int)
+
+    /** What to do to record, said once the microphone is allowed. */
+    protected open val recordHint: String get() = Txt.HOLD_TO_TALK
 
     override fun onCreate(b: Bundle?) {
         applyLook()
@@ -85,7 +93,8 @@ abstract class PracticeActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        cancelRecording()
+        // A long recording is kept when the screen is left (a call comes in); a held one is dropped.
+        if (tapMode && holder != null) stopRecording() else cancelRecording()
         voice.stop()
         soundEnded()
         addPractice()
@@ -110,6 +119,9 @@ abstract class PracticeActivity : Activity() {
     /** For what touches do not reach: typing on the keyboard. */
     protected fun tapped() = clock.tap(now())
 
+    /** The active seconds of this screen so far (R31). */
+    protected fun activeSeconds(): Int = clock.seconds(now())
+
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
         page?.let { it.layoutParams = pageParams() }
@@ -133,12 +145,27 @@ abstract class PracticeActivity : Activity() {
     protected fun complete(step: StepKind, lessonId: Int? = null) {
         voice.stop()
         soundEnded()
+        markDone(step, lessonId)
+        finish()
+    }
+
+    /** Marks [step] done for the day with the practice so far; the screen stays open, so he may go on. */
+    protected fun markDone(step: StepKind, lessonId: Int? = null) {
         val total = clock.seconds(now())
         val add = maxOf(0, total - countedSec)
         countedSec = total
         val d = db.day(day)
         db.saveDay(d.copy(practiceSec = d.practiceSec + add, doneSteps = d.doneSteps + step.name, lessonId = lessonId ?: d.lessonId))
-        finish()
+    }
+
+    /**
+     * Free French speech heard today (R35): a conversation turn, the evening story or Sunday's test, never a
+     * lesson try or a repeat, so that the words per minute and the pauses measure real speaking.
+     */
+    protected fun addSpeech(words: Int, spokenSec: Int, pauses: Int) {
+        if (words <= 0 && spokenSec <= 0) return
+        val d = db.day(day)
+        db.saveDay(d.copy(words = d.words + words, spokenSec = d.spokenSec + spokenSec, pauses = d.pauses + pauses))
     }
 
     // sound
@@ -164,18 +191,19 @@ abstract class PracticeActivity : Activity() {
 
     /**
      * Hold [button] to record, release to stop. [look] shows the state (true while recording), and [done] gets
-     * the samples on the main thread. One recording at a time. Without the microphone permission, it is asked
-     * for; refused, the screen says so and the rest keeps working. While held, the page under the button does
-     * not scroll: a thumb that drifts while he speaks must not cut his sentence.
+     * the samples on the main thread. One recording at a time; [canStart] may refuse one (and say why). Without
+     * the microphone permission, it is asked for; refused, the screen says so and the rest keeps working. While
+     * held, the page under the button does not scroll: a thumb that drifts while he speaks must not cut his
+     * sentence.
      */
     @SuppressLint("ClickableViewAccessibility")
-    protected fun holdToRecord(button: View, look: (Boolean) -> Unit, done: (ShortArray) -> Unit) {
+    protected fun holdToRecord(button: View, look: (Boolean) -> Unit, canStart: () -> Boolean = { true }, done: (ShortArray) -> Unit) {
         button.setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     // Keeps the whole gesture on the button: the ScrollView above may not take it over.
                     v.parent?.requestDisallowInterceptTouchEvent(true)
-                    if (holder == null) {
+                    if (holder == null && canStart()) {
                         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                             startRecording(v, look, done)
                         } else {
@@ -193,11 +221,42 @@ abstract class PracticeActivity : Activity() {
         }
     }
 
+    /**
+     * Tap [button] to start recording and tap it again to stop: for the long recordings (the evening story,
+     * Sunday's test), where holding for minutes would tire the thumb. The screen stays on meanwhile, and leaving
+     * the screen stops the recording and keeps it. [canStart] may refuse a start (and say why).
+     */
+    protected fun tapToRecord(button: View, look: (Boolean) -> Unit, canStart: () -> Boolean = { true }, done: (ShortArray) -> Unit) {
+        button.setOnClickListener { v ->
+            when {
+                holder === v -> stopRecording()
+                holder != null || !canStart() -> Unit
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> {
+                    tapMode = true
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    startRecording(v, look, done)
+                }
+                else -> requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            }
+        }
+    }
+
+    /** True while a recording runs. */
+    protected val recording: Boolean get() = holder != null
+
+    /** Seconds since the recording now running started; 0 when none runs. */
+    protected fun recordingSeconds(): Int = if (holder == null) 0 else ((now() - recordFrom) / 1000L).toInt()
+
+    /** Ends a tap recording as its second tap does (at the recorder's limit), keeping what was said. */
+    protected fun stopTapRecording() {
+        if (tapMode && holder != null) stopRecording()
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQ_MIC) return
         val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
-        if (ok) notice(Txt.HOLD_TO_TALK, pal.quiet) else notice(Txt.MIC_DENIED, pal.red)
+        if (ok) notice(recordHint, pal.quiet) else notice(Txt.MIC_DENIED, pal.red)
     }
 
     private fun startRecording(v: View, look: (Boolean) -> Unit, done: (ShortArray) -> Unit) {
@@ -206,6 +265,7 @@ abstract class PracticeActivity : Activity() {
         holder = v
         holderLook = look
         onRecorded = done
+        recordFrom = now()
         clock.startAudio(now())
         look(true)
         onAudio { recorder.start() }
@@ -229,6 +289,10 @@ abstract class PracticeActivity : Activity() {
 
     private fun endRecording() {
         clock.stopAudio(now())
+        if (tapMode) {
+            tapMode = false
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         val look = holderLook
         holder = null
         holderLook = null
@@ -290,7 +354,7 @@ abstract class PracticeActivity : Activity() {
     }
 
     /** His bubble of artboard 3: on the left, accent soft, «سمعتُك تقول:», the words with unclear ones in orange. */
-    private fun heardBubble(h: Heard): View {
+    protected fun heardBubble(h: Heard): LinearLayout {
         val r = dp(18).toFloat()
         val small = dp(4).toFloat()
         val c = column().apply {
@@ -358,17 +422,20 @@ abstract class PracticeActivity : Activity() {
     }
 
     /**
-     * The white header of artboard 2: «رجوع», the title and a quiet line under it, then a 4 dp bar of
-     * [progress] (0..1) when given. Returns the header and the bar's fill, to move it later.
+     * The white header of artboards 2 to 4: «رجوع», the title and a quiet line under it (none when [sub] is
+     * empty), [end] on the far side when given (artboard 3's pressure), then a 4 dp bar of [progress] (0..1) when
+     * given. Returns the header, the bar's fill (to move it later) and the quiet line (to change it later).
      */
-    protected fun header(title: String, sub: String, progress: Float?): Pair<View, View?> {
+    protected fun header(title: String, sub: String, progress: Float?, end: View? = null): Triple<View, View?, TextView> {
         val box = column().apply { setBackgroundColor(pal.card) }
         val r = row().apply { setPadding(dp(10), 0, dp(10), 0) }
         r.addView(iconButton(R.drawable.ic_chevron, 0, pal.ink, Txt.BACK, glyph = 22).apply { setOnClickListener { finish() } }, lp(dp(44), dp(44)))
         val t = column()
-        t.addView(label(title, 16f, pal.ink, 700), lp(MATCH, WRAP))
-        t.addView(label(sub, 12f, pal.quiet, 600), lp(MATCH, WRAP, t = dp(2)))
+        t.addView(label(title, if (sub.isEmpty()) 17f else 16f, pal.ink, 700), lp(MATCH, WRAP))
+        val subLine = label(sub, 12f, pal.quiet, 600).apply { visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE }
+        t.addView(subLine, lp(MATCH, WRAP, t = dp(2)))
         r.addView(t, lp(0, WRAP, 1f, l = dp(8)))
+        if (end != null) r.addView(end, lp(WRAP, WRAP, l = dp(8)))
         box.addView(r, lp(MATCH, dp(64)))
         var fill: View? = null
         if (progress != null) {
@@ -381,7 +448,7 @@ abstract class PracticeActivity : Activity() {
             box.addView(bar, lp(MATCH, dp(4)))
         }
         box.addView(View(this).apply { setBackgroundColor(pal.line) }, lp(MATCH, dp(1)))
-        return box to fill
+        return Triple(box, fill, subLine)
     }
 
     protected fun setProgress(fill: View?, share: Float) {
@@ -402,13 +469,13 @@ abstract class PracticeActivity : Activity() {
         addView(bar, lp(MATCH, WRAP))
     }
 
-    /** The round mic of artboard 2: [size] dp with a [halo] dp soft ring; red while recording (see [micLook]). */
-    protected fun micButton(desc: String, size: Int = 56, halo: Int = 6): LinearLayout = LinearLayout(this).apply {
+    /** The round mic of artboards 2 and 3: [size] dp with a [halo] dp soft ring; red while recording (see [micLook]). */
+    protected fun micButton(desc: String, size: Int = 56, halo: Int = 6, glyph: Int = 24): LinearLayout = LinearLayout(this).apply {
         gravity = Gravity.CENTER
         contentDescription = desc
         isClickable = true
         isFocusable = true
-        addView(icon(R.drawable.ic_mic, 0xFFFFFFFF.toInt(), 24), lp(dp(24), dp(24)))
+        addView(icon(R.drawable.ic_mic, 0xFFFFFFFF.toInt(), glyph), lp(dp(glyph), dp(glyph)))
         tag = halo
         background = ringed(pal.accent, pal.accentSoft, dp(halo))
         layoutParams = LinearLayout.LayoutParams(dp(size + 2 * halo), dp(size + 2 * halo))
@@ -457,6 +524,29 @@ abstract class PracticeActivity : Activity() {
 
     protected fun ready(button: View, on: Boolean) {
         button.alpha = if (on) 1f else 0.45f
+    }
+
+    /**
+     * One correction, as the cards of artboard 4: «قلتَ:» and what he said struck through in red, the correct
+     * form in green, the reason in Arabic (its French words in Inter), and a speaker for the correct form.
+     */
+    protected fun pointCard(p: Point): View {
+        val c = row().apply {
+            gravity = Gravity.TOP
+            background = shape(pal.card, dp(16).toFloat())
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            if (!pal.night) elevation = dp(1).toFloat()
+        }
+        val t = column()
+        val said = row().apply { gravity = Gravity.TOP }
+        said.addView(label(Txt.YOU_SAID, 13f, pal.red, 700), lp(WRAP, WRAP))
+        said.addView(fr(p.saidFr, 13f, pal.red, 400).apply { paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG }, lp(0, WRAP, 1f, l = dp(4)))
+        t.addView(said, lp(MATCH, WRAP))
+        t.addView(fr(p.betterFr, 15f, pal.green, 700).apply { setLineHeight(sp(21f)) }, lp(MATCH, WRAP, t = dp(4)))
+        t.addView(label(mixed(p.whyAr), 13f, body, 400, 8).apply { setLineHeight(sp(21f)) }, lp(MATCH, WRAP, t = dp(4)))
+        c.addView(t, lp(0, WRAP, 1f))
+        c.addView(iconButton(R.drawable.ic_speaker, pal.accentSoft, pal.accent, Txt.LISTEN_BETTER).apply { setOnClickListener { speak(p.betterFr) } }, lp(dp(44), dp(44), l = dp(10)))
+        return c
     }
 
     companion object {

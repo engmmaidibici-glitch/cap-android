@@ -122,7 +122,7 @@ class MonJourActivity : PracticeActivity() {
         holdToRecord(rep, { on ->
             rep.alpha = if (on) 0.6f else 1f
             if (on) notice(Txt.RECORDING, pal.accent)
-        }, repeated)
+        }, done = repeated)
         r.addView(rep, lp(WRAP, WRAP, l = dp(6)))
         r.addView(mark, lp(0, WRAP, 1f, l = dp(8)))
         return r

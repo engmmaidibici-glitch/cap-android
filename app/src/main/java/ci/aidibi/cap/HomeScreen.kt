@@ -32,10 +32,11 @@ class HomeScreen(
     private val onSpeak: (String) -> Unit,
 ) {
     private fun dp(v: Int) = ctx.dp(v)
+    private var today: LocalDate = LocalDate.now()
 
     fun build(): View {
         val now = LocalDateTime.now()
-        val today = now.toLocalDate()
+        today = now.toLocalDate()
         val first = Prefs.firstDay(ctx)
         val logs = db.days(first, today) // all history since first use: a few hundred rows at most
         val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(ctx)))
@@ -71,6 +72,25 @@ class HomeScreen(
         db.saveMission(today, c.id)
         return c
     }
+
+    /**
+     * The step's name. A conversation still to do also names its scenario, as artboard 1's «محادثة: اجتماع مع
+     * الرقابة»; on Sundays the conversation step is the test.
+     */
+    private fun name(s: Step, lesson: Lesson?): String {
+        val plain = HomeModel.stepLabel(s, lesson)
+        if (s.state == StepState.DONE) return plain
+        val mode = TalkModel.modeFor(s.kind, today) ?: return plain
+        return when (mode) {
+            TalkMode.SUNDAY_TEST -> Txt.TEST_TITLE
+            TalkMode.SCENARIO, TalkMode.MAKEUP ->
+                TalkActivity.planned(ctx, db, bundle.scenarios, mode, today)?.let { plain + ": " + it.titleAr } ?: plain
+            TalkMode.RACONTE -> plain
+        }
+    }
+
+    private fun hint(s: Step): String =
+        if (TalkModel.modeFor(s.kind, today) == TalkMode.SUNDAY_TEST) Txt.TEST_CARD_HINT else HomeModel.stepHint(s.kind)
 
     // header: date and greeting on the right, Cap and the gear on the left
 
@@ -180,7 +200,7 @@ class HomeScreen(
             addView(ctx.icon(R.drawable.ic_check, pal.onGreen, 14), lp(dp(14), dp(14)))
         }
         val body = ctx.row()
-        body.addView(ctx.label(HomeModel.stepLabel(s, lesson), 14f, pal.ink, 600, 2), lp(0, WRAP, 1f))
+        body.addView(ctx.label(name(s, lesson), 14f, pal.ink, 600, 2), lp(0, WRAP, 1f))
         body.addView(tag(whenText, pal.green), lp(WRAP, WRAP, l = dp(8)))
         return stepRow(dot, dotLp(), body, centred = true)
     }
@@ -217,8 +237,8 @@ class HomeScreen(
             if (!pal.night) elevation = dp(1).toFloat()
         }
         val texts = ctx.column()
-        texts.addView(ctx.label(HomeModel.stepLabel(s, lesson), 15f, pal.ink, 700, 2), lp(MATCH, WRAP))
-        texts.addView(ctx.label(HomeModel.stepHint(s.kind), 13f, pal.quiet, 400, 2), lp(MATCH, WRAP, t = dp(2)))
+        texts.addView(ctx.label(name(s, lesson), 15f, pal.ink, 700, 2), lp(MATCH, WRAP))
+        texts.addView(ctx.label(hint(s), 13f, pal.quiet, 400, 2), lp(MATCH, WRAP, t = dp(2)))
         c.addView(texts, lp(0, WRAP, 1f))
         c.addView(ctx.pill(Txt.START, pal.accent, pal.onAccent).apply { setOnClickListener { onStart(s, lessonNo) } }, lp(WRAP, dp(44), l = dp(12)))
         body.addView(c, lp(MATCH, WRAP, t = dp(6)))
@@ -229,7 +249,7 @@ class HomeScreen(
         val dot = View(ctx).apply { background = circle(pal.card, pal.muted, dp(2)) }
         val body = ctx.column()
         body.addView(tag(whenText, pal.quiet), lp(MATCH, WRAP))
-        body.addView(ctx.label(HomeModel.stepLabel(s, lesson), 15f, pal.ink, 700, 2), lp(MATCH, WRAP, t = dp(2)))
+        body.addView(ctx.label(name(s, lesson), 15f, pal.ink, 700, 2), lp(MATCH, WRAP, t = dp(2)))
         return stepRow(dot, dotLp(), body)
     }
 }
