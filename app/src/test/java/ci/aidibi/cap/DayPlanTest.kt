@@ -20,39 +20,39 @@ import org.junit.Test
 class DayPlanTest {
     private val D = LocalDate.of(2026, 12, 21)
 
-    private fun i(done: Set<StepKind> = emptySet(), last: Int = 3, yesterday: Boolean = true, first: Boolean = false, passed: Set<StepKind> = emptySet()) =
-        DayInput(D, done, last, yesterday, first, ReminderTimes(), passed)
+    private fun i(done: Set<StepKind> = emptySet(), yesterday: Boolean = true, first: Boolean = false, passed: Set<StepKind> = emptySet()) =
+        DayInput(D, done, yesterday, first, ReminderTimes(), passed)
 
     private val usual = listOf(LESSON, MON_JOUR, MISSION, LISTEN, TALK, RACONTE, REVIEW)
 
     // plan
 
     @Test fun missedDayPutsMakeupFirstAndHoldsTheLesson() {
-        val p = DayPlan.build(DayInput(D, emptySet(), lastLessonId = 3, yesterdayTalkDone = false, isFirstDay = false, times = ReminderTimes()))
-        assertEquals(StepKind.MAKEUP, p.steps.first().kind); assertTrue(p.makeupRequired); assertEquals(3, p.lessonId)
+        val p = DayPlan.build(DayInput(D, emptySet(), yesterdayTalkDone = false, isFirstDay = false, times = ReminderTimes()))
+        assertEquals(StepKind.MAKEUP, p.steps.first().kind); assertTrue(p.makeupRequired); assertTrue(p.holdLesson)
         assertEquals(listOf(MAKEUP) + usual, p.steps.map { it.kind })
         assertEquals(MAKEUP, p.next!!.kind)
     }
 
     @Test fun afterMakeupTheNewLessonOpens() {
-        val p = DayPlan.build(i(done = setOf(StepKind.MAKEUP), last = 3, yesterday = false))
-        assertEquals(4, p.lessonId)
+        val p = DayPlan.build(i(done = setOf(StepKind.MAKEUP), yesterday = false))
+        assertFalse(p.holdLesson)
         assertEquals(StepState.DONE, p.steps.first().state)
         assertEquals(LESSON, p.next!!.kind)
     }
 
     @Test fun firstDayHasNoMakeupAndOpensLessonOne() {
-        val p = DayPlan.build(i(last = 0, yesterday = false, first = true))
+        val p = DayPlan.build(i(yesterday = false, first = true))
         assertFalse(p.makeupRequired)
         assertEquals(usual, p.steps.map { it.kind })
-        assertEquals(1, p.lessonId)
+        assertFalse(p.holdLesson)
     }
 
     @Test fun noMakeupStepWhenYesterdayWasDone() {
         val p = DayPlan.build(i(done = setOf(MAKEUP)))
         assertFalse(p.makeupRequired)
         assertEquals(usual, p.steps.map { it.kind })
-        assertEquals(4, p.lessonId)
+        assertFalse(p.holdLesson)
     }
 
     @Test fun missionDoesNotBlock() { assertEquals(StepKind.LISTEN, DayPlan.build(i(done = setOf(LESSON, MON_JOUR))).next!!.kind) }
@@ -87,7 +87,7 @@ class DayPlanTest {
 
     @Test fun stepsCarryTheReminderTimes() {
         val t = ReminderTimes(LocalTime.of(6, 0), LocalTime.of(12, 0), LocalTime.of(19, 0), LocalTime.of(23, 0))
-        val p = DayPlan.build(DayInput(D, emptySet(), 3, false, false, t))
+        val p = DayPlan.build(DayInput(D, emptySet(), false, false, t))
         assertEquals(listOf(t.morning, t.morning, t.morning, t.morning, t.noon, t.evening, t.evening, t.evening), p.steps.map { it.at })
     }
 
@@ -129,14 +129,14 @@ class DayPlanTest {
     }
 
     @Test fun passedMakeupHoldsTheLesson() {
-        val p = DayPlan.build(i(yesterday = false, last = 3, passed = setOf(MAKEUP)))
+        val p = DayPlan.build(i(yesterday = false, passed = setOf(MAKEUP)))
         assertEquals(LESSON, p.next!!.kind)
-        assertEquals(3, p.lessonId) // no new lesson before the makeup is done
+        assertTrue(p.holdLesson) // no new lesson before the makeup is done
         assertEquals(StepState.PASSED, p.steps.first().state)
     }
 
     @Test fun nothingPassedByDefault() {
-        assertEquals(emptySet<StepKind>(), DayInput(D, emptySet(), 3, true, false, ReminderTimes()).passed)
+        assertEquals(emptySet<StepKind>(), DayInput(D, emptySet(), true, false, ReminderTimes()).passed)
     }
 
     // a screen left open across midnight (R53)

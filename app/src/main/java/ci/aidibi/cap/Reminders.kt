@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.os.Build
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -17,7 +18,9 @@ data class Today(val date: LocalDate, val plan: Plan, val practiceMin: Int, val 
 
 /**
  * The alarms and notifications. One alarm at a time is set for the next slot; when it rings, [AlarmReceiver]
- * shows the reminder and sets the following one. Alarms may ring a few minutes late: no exact-alarm permission.
+ * shows the reminder and sets the following one. Alarms are exact, so they ring on the minute: an inexact one may
+ * be held back an hour or more. Where exact alarms are refused
+ * (Android 12 lets him turn them off), an inexact one is set and Settings says so.
  */
 object Reminders {
     const val ACTION_SLOT = "ci.aidibi.cap.SLOT"
@@ -61,12 +64,25 @@ object Reminders {
             .putExtra(EXTRA_SLOT, slot.name)
             .putExtra(EXTRA_DATE, at.toLocalDate().toString())
         val millis = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        ctx.getSystemService(AlarmManager::class.java)
-            .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, PendingIntent.getBroadcast(ctx, request, intent, FLAGS))
+        val alarms = ctx.getSystemService(AlarmManager::class.java)
+        val ring = PendingIntent.getBroadcast(ctx, request, intent, FLAGS)
+        if (exact(ctx)) {
+            try {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, ring)
+                return
+            } catch (e: SecurityException) {
+                // refused between the check and the call: the inexact one below
+            }
+        }
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, ring)
     }
 
-    /** Shows the slot's reminder if what it reminds of is still not done. */
-    fun show(ctx: Context, slot: Slot) {
+    /** Whether alarms may ring on the minute; always, except when he turned them off on Android 12. */
+    fun exact(ctx: Context): Boolean =
+        Build.VERSION.SDK_INT < 31 || ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
+    /** Shows the slot's reminder if what it reminds of is still not done. [quietly]: it is on the screen already and only its words change. */
+    fun show(ctx: Context, slot: Slot, quietly: Boolean = false) {
         val t = today(ctx)
         if (!ReminderLogic.shouldNotify(slot, t.plan)) return
         val (title, body) = ReminderLogic.text(slot, t.plan, maxOf(0, DayPlan.TARGET_MIN - t.practiceMin))
@@ -88,6 +104,7 @@ object Reminders {
             .setCategory(Notification.CATEGORY_REMINDER)
             .setAutoCancel(!evening)
             .setOngoing(evening)
+            .setOnlyAlertOnce(quietly)
             // Yesterday's reminder does not stay into today.
             .setTimeoutAfter(maxOf(1L, midnight - System.currentTimeMillis()))
         if (evening) {
@@ -98,13 +115,21 @@ object Reminders {
             b.setDeleteIntent(PendingIntent.getBroadcast(ctx, REQ_DISMISS, gone, FLAGS))
         }
         manager.notify(id(slot), b.build())
+        if (evening) manager.cancel(id(Slot.NOON)) // the evening one speaks of the listening too
     }
 
-    /** After a step: reminders that have nothing left to say go away, and the next alarm and widget are refreshed. */
+    /**
+     * After a step: a reminder with nothing left to say goes away, one that still stands says what is left now,
+     * and the next alarm and widget are refreshed.
+     */
     fun stepDone(ctx: Context) {
         val plan = today(ctx).plan
         val manager = ctx.getSystemService(NotificationManager::class.java)
-        Slot.values().filter { !ReminderLogic.shouldNotify(it, plan) }.forEach { manager.cancel(id(it)) }
+        val shown = manager.activeNotifications.map { it.id }.toSet()
+        for (slot in ReminderLogic.standing(LocalDateTime.now().toLocalTime(), Prefs.times(ctx))) when {
+            !ReminderLogic.shouldNotify(slot, plan) -> manager.cancel(id(slot))
+            id(slot) in shown -> show(ctx, slot, quietly = true)
+        }
         schedule(ctx)
         Widget.update(ctx)
     }

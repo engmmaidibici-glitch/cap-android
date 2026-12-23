@@ -28,7 +28,7 @@ class ReportTest {
 
     @Test fun exactlyTheKeysOfTheReview() {
         assertEquals(
-            setOf("week", "minutes", "daysMet", "wpm", "pauses", "missions", "corrections", "toCheck", "raconte", "tests"),
+            setOf("week", "minutes", "daysMet", "wpm", "pauses", "missions", "corrections", "toCheck", "raconte", "tests", "lessons", "nextLesson", "tries", "talks", "unreadable"),
             report().keySet(),
         )
     }
@@ -100,5 +100,32 @@ class ReportTest {
         }
         assertEquals(0.0, o.getJSONObject("wpm").getDouble("spokenMinutes"), 0.0)
         for (k in listOf("corrections", "toCheck", "raconte", "tests")) assertEquals(0, o.getJSONArray(k).length())
+    }
+
+    @Test fun theTeacherSeesFirstTriesConversationsAndUnusableAnswers() {
+        val d = LocalDate.of(2026, 12, 23)
+        val more = Details(
+            lessons = listOf(LessonLine(d, 101, "الضمائر")),
+            nextLesson = 102,
+            tries = listOf(
+                TryRow(d, Tries.LESSON, 101, "On commence demain.", "on commencer demain", true, Verdict(VerdictKind.ERROR, "On commence demain.", "الفعل يتغيّر.")),
+                TryRow(d, Tries.LESSON, 101, "On commence demain.", "on commence demain"),
+            ),
+            talks = listOf(TalkLine(d, "نتائج الاختبارات", "TALK", false, -1, listOf(Turn(false, "Bonjour."), Turn(true, "chaque 20 mètres")))),
+            unreadable = listOf(BadAnswer(d, "bilan", "max_tokens", "{")),
+        )
+        val week = Stats.week(emptyList(), d, d)
+        val o = org.json.JSONObject(Report.weekly("2026-W52", week, emptyList(), emptyList(), emptyList(), emptyList(), more))
+        val t = o.getJSONArray("tries")
+        assertEquals("on commencer demain", t.getJSONObject(0).getString("heard"))
+        assertEquals(true, t.getJSONObject(0).getBoolean("first"))
+        assertEquals("error", t.getJSONObject(0).getString("verdict"))
+        assertEquals(true, t.getJSONObject(1).isNull("verdict"))
+        val talk = o.getJSONArray("talks").getJSONObject(0)
+        assertEquals(false, talk.getBoolean("reviewed"))
+        assertEquals(true, talk.isNull("errorLines"))
+        assertEquals("Moi: chaque 20 mètres", talk.getJSONArray("lines").getString(1))
+        assertEquals(102, o.getInt("nextLesson"))
+        assertEquals("max_tokens", o.getJSONArray("unreadable").getJSONObject(0).getString("stop"))
     }
 }

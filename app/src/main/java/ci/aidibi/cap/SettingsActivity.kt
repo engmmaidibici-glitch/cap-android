@@ -5,7 +5,11 @@ import android.app.AlertDialog
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.DialogInterface
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings as AndroidSettings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -40,6 +44,12 @@ class SettingsActivity : Activity() {
             isFillViewport = true
         }
         setContentView(scroll)
+    }
+
+    /** Back from the phone's own page for exact alarms: the alarm is set again, and the line goes. */
+    override fun onResume() {
+        super.onResume()
+        Reminders.schedule(this)
         render()
     }
 
@@ -146,6 +156,11 @@ class SettingsActivity : Activity() {
         time(Txt.REMIND_AT_EVENING, t.evening) { t.copy(evening = it) }
         time(Txt.REMIND_AT_LAST, t.last) { t.copy(last = it) }
         box.addView(label(Txt.LAST_ONLY_IF_OPEN, 12f, pal.quiet, 400, 3), lp(MATCH, WRAP, t = dp(4)))
+        if (Build.VERSION.SDK_INT >= 31 && !Reminders.exact(this)) {
+            setting(box, false, Txt.EXACT_ALARMS, Txt.EXACT_OFF, pal.orange) {
+                startActivity(Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+            }
+        }
     }
 
     private fun look(box: LinearLayout) {

@@ -1,6 +1,7 @@
 package ci.aidibi.cap
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -29,6 +30,7 @@ class MonJourActivity : PracticeActivity() {
     private var fromLesson = false // the phrases are today's lesson sentences (R51)
     private var asking = 0 // the Claude request in flight, 0 when none
     private var asks = 0
+    private var askedAt = 0L
 
     private lateinit var scroll: ScrollView
     private var fill: View? = null
@@ -47,7 +49,7 @@ class MonJourActivity : PracticeActivity() {
         super.onCreate(b)
         b?.getStringArrayList(HEARD)?.let { heardFr.addAll(it) }
         b?.getStringArrayList(REPEATED)?.let { repeatedFr.addAll(it) }
-        yesterdayDone = b?.getBoolean(YESTERDAY_DONE) ?: false
+        yesterdayDone = b?.getBoolean(YESTERDAY_DONE) ?: reviewing
         yesterdayBetter = db.raconteFor(day.minusDays(1))?.second?.trim()?.takeIf { it.isNotEmpty() }
         phrases = todaysPhrases()
         if (phrases.isEmpty() && b?.getBoolean(FROM_LESSON) == true) {
@@ -57,7 +59,7 @@ class MonJourActivity : PracticeActivity() {
         build(b?.getString(TEXT) ?: "")
         // The better version is played once, when the screen first opens.
         val better = yesterdayBetter
-        if (better != null && b == null) scroll.post { if (alive) speak(better) }
+        if (better != null && b == null && !reviewing) scroll.post { if (alive) speak(better) }
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -67,6 +69,13 @@ class MonJourActivity : PracticeActivity() {
         out.putBoolean(YESTERDAY_DONE, yesterdayDone)
         out.putString(TEXT, input.text.toString())
         out.putBoolean(FROM_LESSON, fromLesson)
+    }
+
+    /** The phrases on their way are paid for: he waits for them. */
+    override fun canLeave(): Boolean {
+        if (asking == 0 || stuck(askedAt, deep = true)) return true
+        notice(Txt.WAIT_LEAVE, pal.orangeInk)
+        return false
     }
 
     override fun notice(text: String, color: Int) {
@@ -100,10 +109,7 @@ class MonJourActivity : PracticeActivity() {
     private fun yesterdayCard(better: String): View {
         val c = card(pal, pal.accentSoft, 16, 14)
         c.addView(label(Txt.YESTERDAY_BETTER, 13f, pal.accent, 700), lp(MATCH, WRAP))
-        c.addView(fr(better, 15f, pal.ink, 500).apply {
-            setLineHeight(sp(22f))
-            textAlignment = View.TEXT_ALIGNMENT_TEXT_START
-        }, lp(MATCH, WRAP, t = dp(8)))
+        c.addView(sentence(better, 15f, 500, line = 23f, left = true), lp(MATCH, WRAP, t = dp(8)))
         val slot = column().apply { visibility = View.GONE }
         val mark = label(Txt.REPEATED, 12f, pal.green, 700).apply { visibility = if (yesterdayDone) View.VISIBLE else View.GONE }
         c.addView(soundRow(better, mark) { pcm ->
@@ -114,7 +120,7 @@ class MonJourActivity : PracticeActivity() {
             yesterdayDone = true
             mark.visibility = View.VISIBLE
             notice(Txt.HOLD_TO_TALK, pal.quiet)
-            hear(slot, pcm)
+            hear(slot, pcm, attempt = attempt(Tries.YESTERDAY, 0, better))
             // Done: on to today.
             scroll.post { if (alive) scroll.smoothScrollTo(0, daySection.top) }
         }, lp(MATCH, WRAP, t = dp(10)))
@@ -211,7 +217,7 @@ class MonJourActivity : PracticeActivity() {
 
     private fun lessonPhrases(): List<Phrase> {
         val n = lessonOfDay()
-        return LexiconModel.lessonPhrases(bundle.chunks, n, bundle.lessons.firstOrNull { it.id == n }?.examples.orEmpty())
+        return LexiconModel.lessonPhrases(bundle.chunks, n, bundle.lesson(n)?.examples.orEmpty().map { it.phrase })
     }
 
     /** His day in Arabic, by voice: what Gemini heard goes into the text, whatever its language. */
@@ -248,17 +254,18 @@ class MonJourActivity : PracticeActivity() {
             return
         }
         (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(input.windowToken, 0)
-        val teacher = db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT
+        val claude = Brain.of(this, db, bundle, day)
         val token = ++asks
         asking = token
+        askedAt = SystemClock.elapsedRealtime()
         note(null)
         prepareButton.text = Txt.PREPARING
         ready(prepareButton, false)
         work.execute {
-            var got: List<Phrase>? = null
+            var got: List<Pair<Phrase, Breakdown?>>? = null
             var error: String? = null
             try {
-                got = Claude(key, teacher).monJour(dayAr)
+                got = claude.monJour(dayAr)
             } catch (e: Offline) {
                 error = Txt.OFFLINE
             } catch (e: ApiError) {
@@ -272,7 +279,12 @@ class MonJourActivity : PracticeActivity() {
                 prepareButton.text = Txt.PREPARE
                 ready(prepareButton, true)
                 val p = got
-                if (p == null) failed(error ?: Txt.UNEXPECTED) else received(p)
+                if (p == null) {
+                    failed(error ?: Txt.UNEXPECTED)
+                } else {
+                    for ((_, b) in p) if (b != null) explainer.keep(b) // each word's meaning is at hand at once
+                    received(p.map { it.first })
+                }
             }
         }
     }
@@ -304,12 +316,13 @@ class MonJourActivity : PracticeActivity() {
         list.removeAllViews()
         if (phrases.isEmpty()) return
         list.addView(label(if (fromLesson) Txt.LESSON_PHRASES else Txt.YOUR_PHRASES, 13f, pal.quiet, 700), lp(MATCH, WRAP))
+        list.addView(touchHint(), lp(MATCH, WRAP, t = dp(4)))
         for (ph in phrases) list.addView(phraseCard(ph), lp(MATCH, WRAP, t = dp(8)))
     }
 
     private fun phraseCard(ph: Phrase): View {
         val c = card(pal)
-        c.addView(fr(ph.fr, 16f, pal.ink, 600).apply { setLineHeight(sp(22f)) }, lp(MATCH, WRAP))
+        c.addView(sentence(ph.fr, 17f, 600, ph.ar, line = 25f), lp(MATCH, WRAP))
         c.addView(label(ph.ar, 13f, pal.quiet, 400, 4), lp(MATCH, WRAP, t = dp(4)))
         val slot = column().apply { visibility = View.GONE }
         val mark = label(Txt.REPEATED, 12f, pal.green, 700).apply { visibility = if (ph.fr in repeatedFr) View.VISIBLE else View.GONE }
@@ -322,8 +335,11 @@ class MonJourActivity : PracticeActivity() {
             mark.visibility = View.VISIBLE
             notice(Txt.HOLD_TO_TALK, pal.quiet)
             refresh()
-            hear(slot, pcm) // «سمعتُك تقول:» when there is a Gemini key
+            // «سمعتُك تقول:» when there is a Gemini key, then the verdict.
+            val a = attempt(Tries.MON_JOUR, 0, ph.fr)
+            hear(slot, pcm, attempt = a) { h -> judge(slot, a, ph.ar, h) }
         }, lp(MATCH, WRAP, t = dp(10)))
+        c.addView(row().apply { addView(whyButton(ph.fr, ph.ar), lp(WRAP, WRAP)) }, lp(MATCH, WRAP, t = dp(6)))
         c.addView(slot, lp(MATCH, WRAP, t = dp(8)))
         return c
     }
@@ -341,9 +357,10 @@ class MonJourActivity : PracticeActivity() {
         b.addView(counts, lp(MATCH, WRAP))
         status = label("", 13f, pal.quiet, 600, 3).apply { visibility = View.GONE }
         b.addView(status, lp(MATCH, WRAP, t = dp(6)))
-        done = outlined(Txt.STEP_DONE).apply {
+        done = outlined(if (reviewing) Txt.CLOSE else Txt.STEP_DONE).apply {
             setOnClickListener {
-                if (finished()) complete(StepKind.MON_JOUR) else notice(Txt.MJ_GOAL, pal.orangeInk)
+                if (!canLeave()) Unit
+                else if (reviewing || finished()) complete(StepKind.MON_JOUR) else notice(Txt.MJ_GOAL, pal.orangeInk)
             }
         }
         b.addView(done, lp(MATCH, WRAP, t = dp(10)))
@@ -356,8 +373,9 @@ class MonJourActivity : PracticeActivity() {
 
     private fun refresh() {
         counts.text = Txt.monJourCount(minOf(heardFr.size, 3), minOf(repeatedFr.size, 3))
-        ready(done, finished())
-        setProgress(fill, share())
+        ready(done, reviewing || finished())
+        setProgress(fill, if (reviewing) 1f else share()) // looked at again: nothing is counted
+        counts.visibility = if (reviewing) View.GONE else View.VISIBLE
     }
 
     companion object {

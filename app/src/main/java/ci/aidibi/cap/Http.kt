@@ -2,16 +2,23 @@ package ci.aidibi.cap
 
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 
 /** Any HTTP answer, success or not. */
 data class Resp(val code: Int, val body: String)
 
-/** The server could not be reached, or the connection broke before the whole answer arrived. */
-class Offline : Exception()
+/**
+ * The server could not be reached, or the connection broke before the whole answer arrived. [slow]: it was
+ * reached, but its answer did not come in time.
+ */
+class Offline(val slow: Boolean = false) : Exception()
 
-/** A service refused or could not answer; the message is ready to show to the user. */
-class ApiError(val userMessageAr: String) : Exception(userMessageAr)
+/**
+ * A service refused or could not answer; the message is ready to show to the user. [unreadable]: an answer came
+ * but could not be used (cut short, not the JSON asked for), so asking once more may work.
+ */
+class ApiError(val userMessageAr: String, val unreadable: Boolean = false) : Exception(userMessageAr)
 
 /**
  * Blocking UTF-8 JSON requests: never call from the main thread. [connectMs] and [readMs] bound the waits; a
@@ -26,6 +33,7 @@ open class Http(private val connectMs: Int = 15_000, private val readMs: Int = 9
 
     private fun send(method: String, url: String, headers: Map<String, String>, body: String?): Resp {
         var c: HttpURLConnection? = null
+        var sent = false
         try {
             c = URL(url).openConnection() as HttpURLConnection
             c.requestMethod = method
@@ -37,11 +45,15 @@ open class Http(private val connectMs: Int = 15_000, private val readMs: Int = 9
                 c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             }
+            else c.connect()
+            sent = true
             val code = c.responseCode
             if (code < 0) throw Offline()
             val stream = if (code >= 400) c.errorStream else c.inputStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             return Resp(code, text)
+        } catch (e: SocketTimeoutException) {
+            throw Offline(slow = sent)
         } catch (e: IOException) {
             throw Offline()
         } finally {

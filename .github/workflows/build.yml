@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches-ignore: [ build-log ]
+    branches-ignore: [ build-log, shots, ci/look ]
   workflow_dispatch:
 
 permissions:

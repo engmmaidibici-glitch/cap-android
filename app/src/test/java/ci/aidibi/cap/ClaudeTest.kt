@@ -16,9 +16,9 @@ class ClaudeTest {
         "Bonjour, vous m'avez appelé ?", "اطلب منه المقطع الطولي قبل الجمعة.", 3
     )
     private val lesson = Lesson(
-        1, "كل جملة فرنسية تحتاج فعلاً", "شرح", "J'ai besoin de …", "أحتاج إلى …",
-        listOf(Phrase("J'ai besoin du levé.", "أحتاج إلى الرفع.")), Trap("je besoin", "j'ai besoin", "ملاحظة"),
-        "قل إنك تحتاج إلى المخطط.", "J'ai besoin du plan.", "avoir besoin de + nom ou infinitif"
+        1, 14, Section.WORK, "أحتاج إلى", "شرح", emptyList(), Line(Markup.parse("J'ai besoin de …"), "أحتاج إلى …"),
+        listOf(Line(Markup.parse("J'ai besoin du levé."), "أحتاج إلى الرفع.")), Trap("je besoin", "j'ai besoin", "ملاحظة"),
+        "الخلاصة", "قل إنك تحتاج إلى المخطط.", Markup.parse("J'ai besoin du plan."), "avoir besoin de + nom ou infinitif"
     )
     private val history = listOf(Turn(false, "Bonjour, vous m'avez appelé ?"), Turn(true, "oui je besoin le profil en long"))
 
@@ -204,12 +204,71 @@ class ClaudeTest {
     @Test fun requestBodyAsTheApiWants() {
         val o = JSONObject(ClaudeReq.body("SYS", "Bonjour"))
         assertEquals("claude-sonnet-5-5", o.getString("model"))
-        assertEquals(1200, o.getInt("max_tokens"))
+        assertEquals(8000, o.getInt("max_tokens"))
+        assertEquals("adaptive", o.getJSONObject("thinking").getString("type"))
+        assertEquals("medium", o.getJSONObject("output_config").getString("effort"))
         assertEquals("SYS", o.getString("system"))
         assertEquals(1, o.getJSONArray("messages").length())
         val m = o.getJSONArray("messages").getJSONObject(0)
         assertEquals("user", m.getString("role"))
         assertEquals("Bonjour", m.getString("content"))
+    }
+
+    @Test fun aLiveAnswerThinksNothingUpFront() {
+        val o = JSONObject(ClaudeReq.body("SYS", "Bonjour", Think.LIVE))
+        assertEquals("between_tools", o.getJSONObject("thinking").getString("type"))
+        assertEquals(1, o.getJSONObject("thinking").length()) // the API refuses any other field with it
+        assertEquals("low", o.getJSONObject("output_config").getString("effort"))
+    }
+
+    // cut and unreadable answers
+
+    private class FakeClaude(vararg answers: Resp) : Http() {
+        private val left = ArrayDeque(answers.toList())
+        val bodies = mutableListOf<JSONObject>()
+        override fun post(url: String, headers: Map<String, String>, body: String): Resp {
+            bodies.add(JSONObject(body))
+            return left.removeFirst()
+        }
+    }
+
+    private fun said(text: String, stop: String = "end_turn") = Resp(
+        200,
+        JSONObject().put("stop_reason", stop).put(
+            "content",
+            org.json.JSONArray()
+                .put(JSONObject().put("type", "thinking").put("thinking", "").put("signature", "x"))
+                .put(JSONObject().put("type", "text").put("text", text)),
+        ).toString(),
+    )
+
+    private val story = "{\"better\":\"Je suis allé au chantier.\",\"points\":[],\"unsure\":[]}"
+
+    @Test fun aCutAnswerIsAskedForOnceMoreWithMoreRoom() {
+        val http = FakeClaude(said("{\"better\":\"Je suis", "max_tokens"), said(story))
+        val bad = mutableListOf<String>()
+        val c = Claude("sk-ant-abc", TeacherJson.DEFAULT, http, deepHttp = http, onBad = { task, _, _ -> bad.add(task) })
+        assertEquals("Je suis allé au chantier.", c.raconte("je allé chantier").betterFr)
+        assertEquals(listOf(8000, 16000), http.bodies.map { it.getInt("max_tokens") })
+        assertTrue(bad.isEmpty())
+    }
+
+    @Test fun anAnswerCutTwiceSaysSoAndIsKeptForTheReview() {
+        val http = FakeClaude(said("", "max_tokens"), said("{\"better\":\"Je", "max_tokens"))
+        val bad = mutableListOf<Triple<String, String, String>>()
+        val c = Claude("sk-ant-abc", TeacherJson.DEFAULT, http, deepHttp = http, onBad = { a, b, t -> bad.add(Triple(a, b, t)) })
+        val e = assertThrows(ApiError::class.java) { c.raconte("je allé chantier") }
+        assertEquals(Txt.CLAUDE_CUT, e.userMessageAr)
+        assertEquals(listOf(Triple("raconte", "max_tokens", "{\"better\":\"Je")), bad)
+    }
+
+    @Test fun aRefusalOrARefusedKeyIsNotAskedAgain() {
+        for (r in listOf(said("", "refusal"), Resp(401, "{}"))) {
+            val http = FakeClaude(r)
+            val c = Claude("sk-ant-abc", TeacherJson.DEFAULT, http, deepHttp = http)
+            assertThrows(ApiError::class.java) { c.raconte("x") }
+            assertEquals(1, http.bodies.size)
+        }
     }
 
     @Test fun keyProbeIsOneTokenWithTheAppsModel() {
@@ -223,14 +282,14 @@ class ClaudeTest {
 
     @Test fun systemPromptHoldsTheWholeTeacherFileAndTheTask() {
         val t = TeacherJson.DEFAULT.copy(note = Note(LocalDate.of(2026, 12, 27), "ركّز هذا الأسبوع على الماضي."))
-        val shapes = mapOf("monjour" to "\"phrases\"", "talk" to "\"fr\"", "sos" to "\"fr\"", "bilan" to "\"unsure\"", "raconte" to "\"better\"")
+        val shapes = mapOf("monjour" to "\"phrases\"", "talk" to "\"fr\"", "sos" to "\"fr\"", "bilan" to "\"unsure\"", "raconte" to "\"better\"", "check" to "\"verdict\"", "explain" to "\"parts\"")
         for ((task, shape) in shapes) {
             val s = Prompts.system(t, task)
             assertTrue(task, s.contains(TeacherJson.write(t)))
             assertTrue(task, s.contains(t.rulesAr))
             assertTrue(task, s.contains(shape))
         }
-        assertEquals(5, shapes.keys.map { Prompts.system(t, it) }.toSet().size)
+        assertEquals(7, shapes.keys.map { Prompts.system(t, it) }.toSet().size)
     }
 
     @Test fun talkPromptGivesRoleLessonAndTranscript() {
@@ -289,5 +348,69 @@ class ClaudeTest {
 
     @Test fun aTurnStaysOnOneLine() {
         assertTrue(Prompts.bilan(listOf(Turn(true, "oui\nje besoin\r\n le plan")), null).contains("Moi: oui je besoin le plan\n"))
+    }
+
+    // the grammar he has been taught
+
+    @Test fun everyRequestSaysWhatHeHasBeenTaught() {
+        val g = Prompts.grammar(listOf(lesson, lesson.copy(id = 3, ruleFr = "passé composé"), lesson.copy(id = 112, ruleFr = "passif")), setOf(1), 3)
+        assertTrue(g, Regex("Taught:\\n- lesson 1: avoir besoin.*\\nToday:\\n- lesson 3: passé composé\\nNot taught yet:\\n- lesson 112: passif", RegexOption.DOT_MATCHES_ALL).containsMatchIn(g))
+        assertTrue(Prompts.system(TeacherJson.DEFAULT, "talk", g).contains(g))
+        assertFalse(Prompts.system(TeacherJson.DEFAULT, "talk").contains("Grammar he has been taught"))
+    }
+
+    // verdicts
+
+    @Test fun verdictsAreRead() {
+        assertEquals(Verdict(VerdictKind.OK), ClaudeParse.verdict("{\"verdict\":\"ok\",\"better\":\"x\",\"why\":\"y\"}"))
+        assertEquals(
+            Verdict(VerdictKind.ERROR, "les profils en long", "عبارة ثابتة."),
+            ClaudeParse.verdict("Voici {\"verdict\":\"ERROR\",\"better\":\"les profils en long\",\"why\":\"عبارة ثابتة.\"}"),
+        )
+        assertEquals(VerdictKind.OTHER, ClaudeParse.verdict("{\"verdict\":\"other\"}").kind)
+    }
+
+    @Test fun aMistakeWithoutItsRightFormOrReasonIsOnlyADoubt() {
+        assertEquals(VerdictKind.CHECK, ClaudeParse.verdict("{\"verdict\":\"error\",\"why\":\"خطأ\"}").kind)
+        assertEquals(VerdictKind.CHECK, ClaudeParse.verdict("{\"verdict\":\"error\",\"better\":\"x\"}").kind)
+    }
+
+    @Test fun anUnknownVerdictIsUnreadable() {
+        for (t in listOf("{\"verdict\":\"maybe\"}", "{}", "rien")) assertTrue(assertThrows(ApiError::class.java) { ClaudeParse.verdict(t) }.unreadable)
+    }
+
+    @Test fun theVerdictPromptHoldsBothSentences() {
+        val p = Prompts.check("Je vous envoie le plan.", "أرسل لكم المخطط", "je vous ai envoyé le plan", listOf("plan"))
+        for (t in listOf("Je vous envoie le plan.", "أرسل لكم المخطط", "<<<\nje vous ai envoyé le plan\n>>>", "plan")) assertTrue(t, p.contains(t))
+    }
+
+    // Mon jour with its words explained
+
+    @Test fun monJourKeepsThePiecesThatFitAndDropsTheOthers() {
+        val raw = """{"phrases":[
+            {"fr":"On pose les buses.","ar":"نركّب الأنابيب.","tense":"present","lessons":[106,999],"note":"","parts":[{"fr":"On","role":"who","ar":"نحن"},{"fr":"pose","role":"verb","ar":"نركّب"},{"fr":"les buses","role":"thing","ar":"الأنابيب"}]},
+            {"fr":"Je suis prêt.","ar":"أنا جاهز.","parts":[{"fr":"autre chose","role":"who","ar":"شيء"}]},
+            {"fr":"C'est bon.","ar":"هذا جيد."},
+            {"fr":"","ar":"فارغ"}]}"""
+        val got = ClaudeParse.told(raw, setOf(106))
+        assertEquals(listOf("On pose les buses.", "Je suis prêt.", "C'est bon."), got.map { it.first.fr })
+        val b = got[0].second!!
+        assertEquals(listOf(Role.WHO, Role.VERB, Role.THING), b.marked.parts.map { it.part.role })
+        assertEquals(Tense.PRESENT, b.tense)
+        assertEquals(listOf(106), b.lessonIds)
+        assertEquals(null, got[1].second)
+        assertEquals(null, got[2].second)
+    }
+
+    @Test fun aBreakdownIsKeptAsItWasRead() {
+        val fr = "J’ai besoin du plan."
+        val b = Breakdown(Markup.place(fr, listOf(Part("J'", Role.WHO, "أنا"), Part("ai besoin", Role.VERB, "عندي حاجة"), Part("du", Role.SMALL, "إلى الـ"), Part("plan", Role.THING, "المخطط")))!!, "أحتاج المخطط.", Tense.PRESENT, listOf(1), "ملاحظة")
+        assertEquals("J’", b.marked.parts[0].part.fr) // the text's own apostrophe
+        assertEquals(b, Explained.read(JSONObject(Explained.write(b)), fr, "", setOf(1)))
+    }
+
+    @Test fun aBreakdownThatDoesNotCoverTheSentenceIsUnreadable() {
+        val raw = "{\"parts\":[{\"fr\":\"le\",\"role\":\"small\",\"ar\":\"الـ\"}]}"
+        assertTrue(assertThrows(ApiError::class.java) { ClaudeParse.explained(raw, "On a terminé le remblai hier soir.", "", emptySet()) }.unreadable)
     }
 }

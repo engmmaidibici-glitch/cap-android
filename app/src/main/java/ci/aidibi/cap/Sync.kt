@@ -221,7 +221,7 @@ object SyncJob {
         val first = Prefs.firstDay(ctx)
         // A week before the app was first used has nothing to say, and must not replace a real report.
         if (end < first) return
-        val report = ReportBuilder.build(db, end, first)
+        val report = ReportBuilder.build(db, end, first, Content.fromAssets(ctx))
         val week = Stats.weekId(end)
         if (!SyncReq.changed(repo, report, Prefs.reportHash(ctx, week))) return
         sync.put("reports/$week.json", report.toByteArray(Charsets.UTF_8), "Cap report $week")

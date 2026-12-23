@@ -90,15 +90,31 @@ class LexiconModelTest {
         assertEquals(0, set(chunks = blanks).size)
     }
 
-    @Test fun listenSetFromTheShippedContent() {
+    /** Day by day through the shipped lessons, as he will take them: never a sentence too soon, always enough of them. */
+    @Test fun listenSetFromTheShippedContentWaitsForItsGrammar() {
         fun read(name: String) = File("src/main/assets/content/$name").readText()
         val b = Content.parse(read("lessons.json"), read("chunks.json"), read("scenarios.json"))
-        for (lesson in b.lessons) {
-            val s = LexiconModel.listenSet(emptyList(), b.chunks, lesson.id, today)
-            assertEquals(12, s.size)
-            assertEquals(lesson.id, s.first().lessonId)
-            assertTrue(s.count { it.source == Source.REPORT || it.source == Source.TEST && it.lessonId != lesson.id } <= 2)
+        val taught = mutableSetOf(1) // his first day
+        for (id in b.order.filter { it != 1 }) {
+            taught += id
+            val ready = b.chunks.filter { Curriculum.ready(it, taught) }
+            val s = LexiconModel.listenSet(emptyList(), ready, id, today)
+            assertEquals("lesson $id", 12, s.size)
+            assertEquals("lesson $id", id, s.first().lessonId)
+            assertTrue("lesson $id", s.all { c -> (c.lessonId == null || c.lessonId in taught) && taught.containsAll(c.rules) })
         }
+        assertEquals(b.chunks.size, b.chunks.count { Curriculum.ready(it, taught) }) // nothing waits for ever
+    }
+
+    @Test fun aWordAddedByTouchIsReviewedButNotListenedTo() {
+        val w = chunk("w-camion", "le camion", source = Source.TALK)
+        assertFalse(w in set(chunks = all + w))
+        assertEquals(listOf("w-camion"), LexiconModel.due(listOf(w), listOf(Card("w-camion", 1, today)), today).map { it.chunkId })
+    }
+
+    @Test fun beyondTheReviewTheWeakestCardsAreFirst() {
+        val cards = listOf(Card("o-1", 3, today), Card("o-2", 1, today.plusDays(4)), Card("o-3", 1, today), Card("gone", 1, today))
+        assertEquals(listOf("o-3", "o-2", "o-1"), LexiconModel.weakest(all, cards).map { it.chunkId })
     }
 
     // search and filters

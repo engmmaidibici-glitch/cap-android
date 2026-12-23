@@ -7,6 +7,7 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -47,6 +48,7 @@ class TalkActivity : PracticeActivity() {
 
     private var jobs = 0           // the newest step's token: answers to older ones are dropped
     private var running: Job? = null
+    private var runningSince = 0L
     private var failed: Job? = null // kept for «إعادة المحاولة»
 
     private lateinit var scroll: ScrollView
@@ -162,7 +164,7 @@ class TalkActivity : PracticeActivity() {
 
     /** While an answer is awaited (a turn, a reply, the review), leaving would lose it: he waits. */
     override fun canLeave(): Boolean {
-        if (running == null) return true
+        if (running == null || stuck(runningSince, deep = running == Job.Review)) return true
         notice(Txt.WAIT_LEAVE, pal.orangeInk)
         return false
     }
@@ -273,7 +275,7 @@ class TalkActivity : PracticeActivity() {
         c.addView(label(Txt.LAST_TIME, 12f, pal.green, 700), lp(MATCH, WRAP))
         for (p in points) {
             val r = row()
-            r.addView(fr(p.betterFr, 14f, pal.ink, 600).apply { setLineHeight(sp(20f)) }, lp(0, WRAP, 1f))
+            r.addView(sentence(p.betterFr, 14f, 600, line = 20f), lp(0, WRAP, 1f))
             r.addView(iconButton(R.drawable.ic_speaker, pal.card, pal.green, Txt.LISTEN_BETTER, box = 36, glyph = 16).apply {
                 setOnClickListener { speak(p.betterFr, from = it) }
             }, lp(dp(36), dp(36), l = dp(8)))
@@ -304,10 +306,7 @@ class TalkActivity : PracticeActivity() {
             if (!pal.night) elevation = dp(1).toFloat()
         }
         c.addView(label(base.roleAr, 12f, pal.quiet, 700, 2), lp(MATCH, WRAP))
-        c.addView(fr(l.fr, 15f, pal.ink, 500).apply {
-            setLineHeight(sp(22f))
-            textAlignment = View.TEXT_ALIGNMENT_TEXT_START
-        }, lp(MATCH, WRAP, t = dp(8)))
+        c.addView(sentence(l.fr, 15f, 500, l.ar.trim(), line = 23f, left = true), lp(MATCH, WRAP, t = dp(8)))
         val ar = l.ar.trim()
         val arabic = if (ar.isEmpty()) null else label(ar, 13f, body, 400, 20).apply {
             setLineHeight(sp(21f))
@@ -316,13 +315,14 @@ class TalkActivity : PracticeActivity() {
             visibility = if (showArabic) View.VISIBLE else View.GONE
         }
         if (arabic != null) c.addView(arabic, lp(MATCH, WRAP, t = dp(8)))
-        val buttons = row()
-        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(l.fr, from = it) } }, lp(WRAP, WRAP))
-        buttons.addView(mini(slowText()).apply { setOnClickListener { speak(l.fr, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(6)))
+        val buttons = Flow(this, dp(6)) // onto a second line when they do not fit
+        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(l.fr, from = it) } })
+        buttons.addView(mini(slowText()).apply { setOnClickListener { speak(l.fr, 0.7f, from = it) } })
+        buttons.addView(whyButton(l.fr, l.ar.trim()))
         if (arabic != null && !showArabic) {
             buttons.addView(mini(Txt.TRANSLATION, ink = pal.quiet).apply {
                 setOnClickListener { arabic.visibility = if (arabic.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-            }, lp(WRAP, WRAP, l = dp(6)))
+            })
         }
         c.addView(buttons, lp(MATCH, WRAP, t = dp(8)))
         return side(c, mine = false)
@@ -354,14 +354,12 @@ class TalkActivity : PracticeActivity() {
     private fun sosCard(p: Phrase): View {
         val c = card(pal, pal.orangeSoft, 16, 12)
         c.addView(label(Txt.SAY_THIS, 12f, pal.orangeInk, 700), lp(MATCH, WRAP))
-        c.addView(fr(p.fr, 16f, pal.ink, 600).apply {
-            setLineHeight(sp(22f))
-            textAlignment = View.TEXT_ALIGNMENT_TEXT_START
-        }, lp(MATCH, WRAP, t = dp(6)))
+        c.addView(sentence(p.fr, 16f, 600, p.ar, line = 24f, left = true), lp(MATCH, WRAP, t = dp(6)))
         c.addView(label(p.ar, 13f, body, 400, 6), lp(MATCH, WRAP, t = dp(4)))
-        val buttons = row()
-        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker, pal.orangeInk).apply { setOnClickListener { speak(p.fr, from = it) } }, lp(WRAP, WRAP))
-        buttons.addView(mini(slowText(), ink = pal.orangeInk).apply { setOnClickListener { speak(p.fr, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(6)))
+        val buttons = Flow(this, dp(6))
+        buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker, pal.orangeInk).apply { setOnClickListener { speak(p.fr, from = it) } })
+        buttons.addView(mini(slowText(), ink = pal.orangeInk).apply { setOnClickListener { speak(p.fr, 0.7f, from = it) } })
+        buttons.addView(whyButton(p.fr, p.ar, pal.orangeInk))
         c.addView(buttons, lp(MATCH, WRAP, t = dp(8)))
         return c
     }
@@ -493,11 +491,12 @@ class TalkActivity : PracticeActivity() {
         if (work.isShutdown) return
         val token = ++jobs
         running = job
+        runningSince = SystemClock.elapsedRealtime()
         failed = null
         waiting(job)
         refresh()
         val g = gemini
-        val claude = Claude(Prefs.claudeKey(this), teacher)
+        val claude = Brain.of(this, db, bundle, day)
         val s = scenario
         val les = lesson
         val history = talkHistory()
@@ -650,11 +649,8 @@ class TalkActivity : PracticeActivity() {
      */
     private fun reviewed(b: Bilan) {
         checkDone()
-        for (p in b.points) db.addPoint(sessionId, p.saidFr, p.betterFr, p.whyAr, false)
-        for (u in b.unsure) db.addPoint(sessionId, u, "", "", true)
-        keepChunks(b.chunks)
         db.saveSessionSec(sessionId, talkSeconds())
-        db.endSession(sessionId, System.currentTimeMillis())
+        Reviews.keep(db, bundle, sessionId, b, day)
         val bilan = Intent(this, BilanActivity::class.java)
             .putExtra(BilanActivity.EXTRA_SESSION, sessionId)
             .putExtra(BilanActivity.EXTRA_SECONDS, talkSeconds())
@@ -669,21 +665,6 @@ class TalkActivity : PracticeActivity() {
         startActivity(bilan)
         finish()
     }
-
-    /** New phrases become chunks «tk-<session>-<n>» (TALK) with fresh cards; a phrase already known is not added twice. */
-    private fun keepChunks(phrases: List<Phrase>) {
-        val known = db.allChunks(bundle).map { norm(it.fr) }.toHashSet()
-        var n = 0
-        for (p in phrases) {
-            if (!known.add(norm(p.fr))) continue
-            n++
-            val chunk = Chunk(BilanActivity.chunkPrefix(sessionId) + n, p.fr, p.ar, Source.TALK, null)
-            db.addChunk(chunk)
-            Lexicon.giveCards(db, listOf(chunk), day) // R56: at most 6 new a day
-        }
-    }
-
-    private fun norm(s: String) = s.trim().lowercase()
 
     companion object {
         /** A [TalkMode] name. */

@@ -66,7 +66,10 @@ object Txt {
     const val REMIND_AT_NOON = "تذكير الظهر"
     const val REMIND_AT_EVENING = "تذكير المساء"
     const val REMIND_AT_LAST = "التذكير الأخير"
-    const val LAST_ONLY_IF_OPEN = "التذكير الأخير لا يظهر إلا إذا لم تكتمل جلسة المساء."
+    /** Shown only when the phone keeps exact alarms from the app (Android 12). */
+    const val EXACT_ALARMS = "التنبيه في الدقيقة نفسها"
+    const val EXACT_OFF = "غير مسموح، اضغط للسماح"
+    const val LAST_ONLY_IF_OPEN = "التذكير الأخير لا يظهر إلا إذا لم تكتمل جلسة المساء أو الاستماع."
     const val DARK_MODE = "الوضع الداكن"
     const val DARK_PHONE = "تابع الهاتف"
     const val DARK_LIGHT = "فاتح"
@@ -109,7 +112,7 @@ object Txt {
     const val HINT_MAKEUP = "لا درس جديد قبل تعويض جلسة الأمس"
     const val HINT_LESSON = "قاعدة واحدة ومثالان من عملك"
     const val HINT_SENTENCES = "قل ما ينتظرك اليوم، وخذ جملاً بالفرنسية"
-    const val HINT_LISTEN = "12 جملة من عملك"
+    const val HINT_LISTEN = "جمل من عملك على القواعد التي أخذتها"
     const val HINT_TALK = "محادثة بصوتك على موقف من عملك"
     const val HINT_TELL = "دقيقتان عن يومك، ثم النسخة الصحيحة"
     const val HINT_REVIEW = "القوالب التي حان وقت مراجعتها"
@@ -143,6 +146,113 @@ object Txt {
     const val GEMINI_TO_HEAR = "أضف مفتاح Gemini من الإعدادات لترى ما سمعتُه."
     const val MODEL_SENTENCE = "الجملة النموذجية:"
     const val LISTEN_MODEL = "استمع إلى الجملة النموذجية"
+
+    /** Under what was heard of a lesson try, until Claude's verdict. */
+    const val TRY_KEPT = "حُسبت محاولتك."
+    const val VERDICT_WAIT = "Claude يقيّم ما قلتَه…"
+    const val VERDICT_OK = "صحيحة"
+    const val VERDICT_OTHER = "صحيحة، لكنها مختلفة عن المطلوب"
+    const val VERDICT_ERROR = "فيها خطأ"
+    const val VERDICT_CHECK = "للتحقّق"
+    const val VERDICT_CHECK_NOTE = "ربما سمعتُها خطأ. أحسمها في مراجعة الأحد."
+    const val VERDICT_LATER = "لا تقييم الآن. محاولتك محفوظة، وسيراها الأستاذ في مراجعة الأحد."
+    const val SHOULD_SAY = "قل:"
+
+    // The lessons taken apart, their list, and «لماذا هكذا؟»
+    const val WHY = "لماذا هكذا؟"
+    const val COLOURS = "لكل لون عمل واحد في كل التطبيق:"
+    const val ROLE_WHO = "من"
+    const val ROLE_VERB = "الفعل"
+    const val ROLE_SMALL = "كلمات صغيرة"
+    const val ROLE_THING = "الشيء ووصفه"
+    const val ROLE_TIME = "الزمان والمكان"
+    const val ROLE_KEY = "نفي وسؤال وربط"
+    const val TENSE_PRESENT = "الزمن: الحاضر"
+    const val TENSE_PAST = "الزمن: الماضي"
+    const val TENSE_FUTURE = "الزمن: الغد"
+    const val TENSE_ORDER = "أمر"
+    const val TENSE_POLITE = "طلب مهذّب"
+    const val IN_SHORT = "الخلاصة"
+    const val TAP_A_WORD = "اضغط أي كلمة لتسمعها."
+    const val TOUCH_A_WORD = "المس أي كلمة لترى معناها، واضغط عليها مطوّلاً لتضيفها إلى المفردات."
+    const val THE_RULE = "القاعدة"
+    const val OPEN_LESSON = "افتح الدرس"
+    const val EXPLAINING = "Claude يفكّك الجملة…"
+    const val CLOSE = "إغلاق"
+    const val WORD_ADDED = "أُضيفت إلى المفردات"
+    const val WORD_KNOWN = "موجودة في المفردات"
+    const val WORD_WITH_SENTENCE = "احفظها مع جملتها"
+    const val MY_LESSONS = "دروسي"
+    const val MY_LESSONS_HINT = "افتح أي درس أخذتَه لتراجعه. المراجعة لا تغيّر مسار اليوم."
+    const val SECTION_BASE = "الأساسيات"
+    const val SECTION_WORK = "قوالب العمل"
+    const val LESSON_TAKEN = "أخذتَه"
+    const val LESSON_TODAY = "درس اليوم"
+    const val LESSON_LATER = "لاحقاً"
+    const val REVIEWING = "مراجعة، لا تُغيّر مسار اليوم"
+
+    // A past day looked at again, and what it still misses
+    const val DAY_NOTHING = "لا شيء محفوظ لهذا اليوم."
+    const val BILAN_MISSING = "محادثتك محفوظة، ولم تصل حصيلتها."
+    const val ASK_BILAN = "اطلب الحصيلة"
+    const val BETTER_MISSING = "قصتك محفوظة، ولم تصل نسختها الأفضل."
+    const val ASK_BETTER = "اطلب النسخة الأفضل"
+    const val SHOW_LINES = "اعرض المحادثة"
+    const val HIDE_LINES = "أخفِ المحادثة"
+    const val YOUR_TRIES = "محاولاتك كما سمعتُها"
+    const val NOT_JUDGED = "بلا تقييم بعد"
+    const val PAST_DAYS = "أيامك السابقة"
+    const val PAST_DAYS_HINT = "افتح أي يوم لتراجع محادثته وقصته ومحاولاتك."
+
+    fun tryNo(n: Int): String = "المحاولة $n"
+
+    fun linesOf(n: Int): String = when (n) {
+        1 -> "جملة واحدة"
+        2 -> "جملتان"
+        in 3..10 -> "$n جمل"
+        else -> "$n جملة"
+    }
+
+    fun noErrorOf(n: Int): String = "بلا خطأ: $n"
+
+    /** «الثلاثاء 22 كانون الأول» */
+    fun dayTitle(d: LocalDate): String = dayName(d) + " " + d.dayOfMonth + " " + monthName(d.monthValue)
+
+    /** On the home: what a past day still waits for. */
+    fun missing(d: LocalDate, talk: Boolean, story: Boolean): String {
+        val day = dayTitle(d)
+        return when {
+            talk && story -> "حصيلة محادثة $day ونسخة قصتها الأفضل لم تصلا بعد."
+            talk -> "حصيلة محادثة $day لم تصل بعد."
+            else -> "النسخة الأفضل من قصة $day لم تصل بعد."
+        }
+    }
+
+    const val OPEN_AND_ASK = "افتح اليوم واطلبها"
+
+    // «قبل النوم»
+    const val NIGHT = "قبل النوم"
+    const val NIGHT_HINT = "صوت هادئ يعيد عليك ما أخذتَه، مرّة بعد مرّة، والشاشة مطفأة. مراجعة فقط، ولا تُحسب من دقائق اليوم."
+    const val NIGHT_CARD = "صوت هادئ يعيد عليك درس اليوم"
+    const val NIGHT_WHAT = "ماذا تسمع؟"
+    const val NIGHT_TODAY = "درس اليوم وجُمل يومك"
+    const val NIGHT_ALL = "آخر خمسة دروس"
+    const val NIGHT_HOW_LONG = "كم دقيقة؟"
+    const val NIGHT_START = "ابدأ وأطفئ الشاشة"
+    const val NIGHT_PREPARING = "أسجّل الصوت مرّة واحدة، ثم يبقى محفوظاً…"
+    const val NIGHT_OLD = "تسمع الآن آخر مقطع محفوظ."
+    const val NIGHT_NOTHING = "خذ درساً أولاً، ثم اسمعه هنا قبل النوم."
+    const val NIGHT_NEED_GEMINI = "الصوت يحتاج مفتاح Gemini. أضِفه من الإعدادات."
+    const val NIGHT_BUSY = "تطبيق آخر يستعمل الصوت الآن."
+    const val NIGHT_FADES = "يخفت الصوت في الدقيقة الأخيرة، ثم يتوقّف وحده."
+    const val TALK_OPEN = "لم تنتهِ هذه المحادثة بعد. أكملها من الشاشة الرئيسية."
+    const val NO_WORD_MEANING = "لا معنى محفوظ لهذه الكلمة وحدها."
+    const val CHIPS_HINT = "المس الجملة لتسمعها، واضغط عليها مطوّلاً لتعرف: لماذا هكذا؟"
+    const val NIGHT_PHONES = "إذا نزعتَ السمّاعة يتوقّف الصوت."
+
+    fun nightFor(minutes: Int): String = "يتوقّف وحده بعد " + minutes(minutes)
+
+    fun nightLeft(minutes: Int): String = if (minutes <= 1) "يتوقّف خلال دقيقة" else "يتوقّف بعد " + minutes(minutes)
 
     // Mon jour
     const val YESTERDAY_BETTER = "النسخة الأفضل من قصة الأمس"
@@ -240,6 +350,7 @@ object Txt {
     const val SKIP = "تخطّ"
     const val NEXT = "التالي"
     const val SHADOW_COUNTED = "حُسب ترديدك."
+    const val SHADOW_GOOD = "ترديد جيّد."
     const val SHADOW_MISS = "لم أسمع أغلب كلمات الجملة، أعد المحاولة."
     const val SAY_IN_FRENCH = "قلها بالفرنسية:"
     const val REVIEW_HINT = "اضغط مطوّلاً وقلها، ثم أظهر الجواب."
@@ -349,6 +460,15 @@ object Txt {
     /** «عدد الكلمات: 312» */
     fun wordsCount(n: Int): String = "عدد الكلمات بالفرنسية: $n"
 
+    /** «أخذتَ 3 دروس من 30» */
+    fun lessonsTaken(n: Int, of: Int): String = when (n) {
+        0 -> "لم تأخذ درساً بعد"
+        1 -> "أخذتَ درساً واحداً من $of"
+        2 -> "أخذتَ درسين من $of"
+        in 3..10 -> "أخذتَ $n دروس من $of"
+        else -> "أخذتَ $n درساً من $of"
+    }
+
     /** «الدرس 1 من 20» */
     fun lessonOf(n: Int, of: Int): String = "الدرس $n من $of"
 
@@ -375,6 +495,9 @@ object Txt {
     /** Followed by the HTTP status code. */
     const val CLAUDE_ERROR = "تعذّر الطلب من Claude، رمز الخطأ"
     const val CLAUDE_BAD_ANSWER = "ردّ Claude غير مفهوم. أعد المحاولة."
+    const val CLAUDE_SLOW = "تأخّر جواب Claude كثيراً. أعد المحاولة بعد قليل."
+    const val CLAUDE_CUT = "انقطع ردّ Claude قبل أن يكتمل. أعد المحاولة."
+    const val CLAUDE_REFUSED = "امتنع Claude عن الإجابة على هذا النص."
 
     // Reminders (artboard 7)
     const val CHANNEL = "تذكيرات Cap"
@@ -385,6 +508,9 @@ object Txt {
     const val REMIND_NOON_TITLE = "وقت الاستماع"
     const val REMIND_NOON = "الاستماع والترديد: 7 دقائق."
     const val REMIND_EVENING_TITLE = "جلسة المساء لم تكتمل"
+    /** The evening reminders also cover the listening missed at noon. */
+    const val REMIND_LISTEN_TITLE = "الاستماع ما زال مفتوحاً"
+    const val REMIND_LISTEN_TOO = "والاستماع والترديد ما زال مفتوحاً أيضاً."
     const val REMIND_EVENING_STAYS = "يبقى هذا التذكير ظاهراً حتى تنهي الجلسة."
     const val REMIND_LAST_TITLE = "آخر تذكير اليوم"
     const val REMIND_LAST = "جلسة المساء ما زالت مفتوحة."

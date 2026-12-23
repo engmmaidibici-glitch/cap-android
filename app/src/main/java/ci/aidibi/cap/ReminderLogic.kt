@@ -22,15 +22,23 @@ object ReminderLogic {
             .minByOrNull { it.second }!!
     }
 
-    /** True while what the slot reminds of is not done. */
-    fun shouldNotify(slot: Slot, plan: Plan): Boolean {
-        fun open(vararg kinds: StepKind) = plan.steps.any { it.kind in kinds && it.state != StepState.DONE }
-        return when (slot) {
-            Slot.MORNING -> open(StepKind.LESSON, StepKind.MAKEUP) // the makeup is a step only when it is owed
-            Slot.NOON -> open(StepKind.LISTEN)
-            Slot.EVENING, Slot.LAST -> open(StepKind.TALK, StepKind.RACONTE, StepKind.REVIEW)
-        }
+    private fun Plan.open(vararg kinds: StepKind) = steps.any { it.kind in kinds && it.state != StepState.DONE }
+
+    private fun Plan.eveningOpen() = open(StepKind.TALK, StepKind.RACONTE, StepKind.REVIEW)
+
+    /**
+     * True while what the slot reminds of is not done. The noon reminder can be swiped away at work, so the
+     * evening ones also stand for the listening.
+     */
+    fun shouldNotify(slot: Slot, plan: Plan): Boolean = when (slot) {
+        Slot.MORNING -> plan.open(StepKind.LESSON, StepKind.MAKEUP) // the makeup is a step only when it is owed
+        Slot.NOON -> plan.open(StepKind.LISTEN)
+        Slot.EVENING, Slot.LAST -> plan.eveningOpen() || plan.open(StepKind.LISTEN)
     }
+
+    /** The slots whose reminders may be on the screen at [now]: the last one takes the evening one's place. */
+    fun standing(now: LocalTime, t: ReminderTimes): List<Slot> =
+        listOf(Slot.MORNING, Slot.NOON, if (now >= t.last) Slot.LAST else Slot.EVENING)
 
     /** When a reminder swiped away at [now] comes back, or null when that would be after 23:00. */
     fun repostAfterDismiss(now: LocalTime): LocalTime? =
@@ -44,9 +52,15 @@ object ReminderLogic {
                 Txt.MISSED_DAY to Txt.REMIND_MAKEUP
             else Txt.STEP_LESSON to Txt.REMIND_MORNING
         Slot.NOON -> Txt.REMIND_NOON_TITLE to Txt.REMIND_NOON
-        Slot.EVENING -> Txt.REMIND_EVENING_TITLE to Txt.minutesLeft(minutesLeft) + ". " + Txt.REMIND_EVENING_STAYS
-        Slot.LAST -> Txt.REMIND_LAST_TITLE to Txt.REMIND_LAST + " " + Txt.minutesLeft(minutesLeft) + "."
+        Slot.EVENING ->
+            if (!plan.eveningOpen()) Txt.REMIND_LISTEN_TITLE to Txt.REMIND_NOON + " " + Txt.REMIND_EVENING_STAYS
+            else Txt.REMIND_EVENING_TITLE to listOfNotNull(Txt.minutesLeft(minutesLeft) + ".", listenToo(plan), Txt.REMIND_EVENING_STAYS).joinToString(" ")
+        Slot.LAST ->
+            if (!plan.eveningOpen()) Txt.REMIND_LAST_TITLE to Txt.REMIND_LISTEN_TITLE + ". " + Txt.REMIND_NOON
+            else Txt.REMIND_LAST_TITLE to listOfNotNull(Txt.REMIND_LAST, listenToo(plan), Txt.minutesLeft(minutesLeft) + ".").joinToString(" ")
     }
+
+    private fun listenToo(plan: Plan): String? = if (plan.open(StepKind.LISTEN)) Txt.REMIND_LISTEN_TOO else null
 }
 
 /** The widget's ring: not talked today (red), talked but under the target (accent), both done (green). */

@@ -25,6 +25,8 @@ class ProgressScreen(
     private val db: Db,
     /** Plays the tests; the activity owns it and stops it when the tab or the screen is left. */
     private val player: Player,
+    /** Opens a past day. */
+    private val onDay: (LocalDate) -> Unit,
 ) {
     private fun dp(v: Int) = ctx.dp(v)
 
@@ -48,7 +50,30 @@ class ProgressScreen(
             testsCard(),
         )
         for (c in cards) page.addView(c, lp(MATCH, WRAP, t = dp(10)))
+        pastDays(days.filter { it.date < today && it.practiceSec >= 60 })?.let { page.addView(it, lp(MATCH, WRAP, t = dp(10))) }
         return page
+    }
+
+    /** The practised days of the last two weeks, newest first; each opens as it was. */
+    private fun pastDays(days: List<DayLog>): View? {
+        if (days.isEmpty()) return null
+        val c = sheet()
+        c.addView(ctx.label(Txt.PAST_DAYS, 15f, pal.ink, 700), lp(MATCH, WRAP))
+        c.addView(ctx.label(Txt.PAST_DAYS_HINT, 12f, pal.quiet, 400, 3), lp(MATCH, WRAP, t = dp(4)))
+        for (d in days.sortedByDescending { it.date }) {
+            val r = ctx.row().apply {
+                minimumHeight = dp(44)
+                background = ctx.ripple(0, pal.accent, 10)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onDay(d.date) }
+            }
+            r.addView(ctx.label(Txt.dayTitle(d.date), 14f, pal.ink, 600), lp(0, WRAP, 1f))
+            r.addView(ctx.label(Txt.minutes(d.practiceSec / 60), 13f, pal.quiet, 500), lp(WRAP, WRAP, l = dp(8)))
+            r.addView(ctx.icon(R.drawable.ic_chevron, pal.muted, 16).apply { rotation = 180f }, lp(dp(16), dp(16), l = dp(6)))
+            c.addView(r, lp(MATCH, WRAP, t = dp(4)))
+        }
+        return c
     }
 
     private fun sheet() = ctx.card(pal, pal.card, 18, 14)

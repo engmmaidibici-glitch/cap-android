@@ -38,6 +38,42 @@ object LessonText {
         return runs
     }
 
+    /**
+     * [latinRuns] with what belongs to each: the hyphen of «-er», the apostrophe of «l'», a number beside it, and the
+     * French «?», «!» or «…» after it; and one run where only signs stand between two («ne … pas», «de + le = du»,
+     * «être (je suis)»). Kept together they read from the left, as French does, inside an Arabic line.
+     */
+    fun frenchRuns(s: String): List<IntRange> {
+        val out = ArrayList<IntRange>()
+        for (r in latinRuns(s)) {
+            var from = r.first
+            var to = r.last + 1
+            val last = out.lastOrNull()
+            BEFORE.find(s.substring(0, from))?.let { from -= it.value.length }
+            AFTER.find(s.substring(to))?.let { to += it.value.length }
+            from = maxOf(from, last?.let { it.last + 1 } ?: 0)
+            if (last != null && SIGNS.matches(s.substring(last.last + 1, from))) {
+                val both = s.substring(last.first, to)
+                val open = both.count { it == '(' } - both.count { it == ')' }
+                if (open == 0) {
+                    out[out.size - 1] = last.first until to
+                    continue
+                }
+                if (open == 1 && s.getOrNull(to) == ')') {
+                    out[out.size - 1] = last.first..to
+                    continue
+                }
+            }
+            out.add(from until to)
+        }
+        return out
+    }
+
+    /** What may stand between two pieces of one French line; an Arabic comma, a colon or a full stop parts them. */
+    private val SIGNS = Regex("[ =…/→·+(]*")
+    private val BEFORE = Regex("(?:(?<![\\p{L}\\d])-|(?<![\\p{L}\\d+.,])\\d+(?:[+.,]\\d+)* )$")
+    private val AFTER = Regex("^['’]?(?: ?\\d+(?:[+.,]\\d+)*)?(?: ?[?!…])?")
+
     private const val JOIN = " '’-+.,"
 
     private fun isLatin(c: Char): Boolean =

@@ -62,6 +62,12 @@ abstract class PracticeActivity : Activity() {
     private var fetchingFrom: View? = null // the speaker showing «…» while its voice is fetched (R52)
     private var pausedAt = 0L // wall-clock time the screen was left; 0 while it is on screen
 
+    /** Opened again from a finished step or from «دروسي»: nothing is completed and no card moves; minutes and tries still count. */
+    protected val reviewing: Boolean by lazy { intent.getBooleanExtra(EXTRA_REVIEW, false) }
+
+    /** Word meanings and «لماذا هكذا؟». */
+    protected val explainer: Explainer by lazy { Explainer(this, pal, db, bundle) { fr, speed, v -> speak(fr, speed, from = v) } }
+
     /** When the screen was opened: its practice counts for that date, even after midnight. */
     protected lateinit var started: LocalDateTime
     protected val day: LocalDate get() = DayPlan.sessionDay(started)
@@ -83,6 +89,12 @@ abstract class PracticeActivity : Activity() {
      * why and stays. «رجوع» in the header and the phone's Back both ask it, then [leave].
      */
     protected open fun canLeave(): Boolean = true
+
+    /**
+     * An answer awaited since [since] for too long: he may leave without it. A minute, or ([deep]) the three an
+     * analysis may take, since it is paid for and would be lost.
+     */
+    protected fun stuck(since: Long, deep: Boolean = false): Boolean = now() - since > if (deep) 185_000L else 60_000L
 
     /** Leaves the screen; a screen may ask first (R54). */
     protected open fun leave() = finish()
@@ -131,12 +143,13 @@ abstract class PracticeActivity : Activity() {
         if (tapMode && holder != null) stopRecording() else cancelRecording()
         quietVoice()
         addPractice()
-        Widget.update(this) // the minutes just added show at once, also when he leaves for the home screen
+        Reminders.stepDone(this) // the minutes just added show at once, on the widget and in a reminder still up
         gemini?.let { Prefs.saveModels(this, it) }
     }
 
     override fun onDestroy() {
         cancelRecording()
+        explainer.close()
         voice.release()
         audio.shutdown()
         work.shutdown()
@@ -178,7 +191,7 @@ abstract class PracticeActivity : Activity() {
     /** Marks [step] done for the day with the practice so far ([lessonId]: the lesson taken), then goes home. */
     protected fun complete(step: StepKind, lessonId: Int? = null) {
         quietVoice()
-        markDone(step, lessonId)
+        if (!reviewing) markDone(step, lessonId)
         finish()
     }
 
@@ -189,7 +202,7 @@ abstract class PracticeActivity : Activity() {
      */
     protected fun passButton(step: StepKind): TextView = outlined(Txt.PASS_STEP).apply {
         setOnClickListener {
-            if (recording) return@setOnClickListener
+            if (recording || !canLeave()) return@setOnClickListener
             Prefs.addPassed(this@PracticeActivity, day, step)
             quietVoice()
             finish()
@@ -212,13 +225,16 @@ abstract class PracticeActivity : Activity() {
         if (day.dayOfWeek == DayOfWeek.SUNDAY) SyncJob.run(this, force = true)
     }
 
+    private fun logs(): List<DayLog> = db.days(minOf(Prefs.firstDay(this), day), day)
+
     /** Today's lesson as the home shows it, for the screen's [day]. */
-    protected fun lessonOfDay(): Int {
-        val first = Prefs.firstDay(this)
-        val logs = db.days(minOf(first, day), day)
-        val plan = DayPlan.build(HomeModel.dayInput(day, first, logs, Prefs.times(this)))
-        val focus = (db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT).focusLessonIds
-        return HomeModel.lessonOfDay(plan, logs, day, bundle.lessons.size, focus)
+    protected fun lessonOfDay(): Int =
+        Brain.today(this, bundle, logs(), day, db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT)
+
+    /** The phrases he has been taught what they need, for the listening and the review. */
+    protected fun readyChunks(): List<Chunk> {
+        val taught = HomeModel.taught(logs(), day, lessonOfDay())
+        return db.allChunks(bundle).filter { Curriculum.ready(it, taught) }
     }
 
     /**
@@ -331,6 +347,10 @@ abstract class PracticeActivity : Activity() {
     /** Seconds since the recording now running started; 0 when none runs. */
     protected fun recordingSeconds(): Int = if (holder == null) 0 else ((now() - recordFrom) / 1000L).toInt()
 
+    /** The length of the last recording as its clock showed it, silences included. */
+    protected var recordedSeconds = 0
+        private set
+
     /** Ends a tap recording as its second tap does (at the recorder's limit), keeping what was said. */
     protected fun stopTapRecording() {
         if (tapMode && holder != null) stopRecording()
@@ -371,6 +391,7 @@ abstract class PracticeActivity : Activity() {
     }
 
     private fun endRecording() {
+        recordedSeconds = recordingSeconds()
         clock.stopAudio(now())
         if (tapMode) {
             tapMode = false
@@ -393,9 +414,11 @@ abstract class PracticeActivity : Activity() {
      * Sends a usable recording to Gemini off the main thread and shows the answer in [slot]: a waiting line,
      * then «سمعتُك تقول:» (when [bubble]) and [onHeard]; or the Arabic error with «أعد الإرسال», which sends the
      * same recording again, so nothing he said is lost on a weak network. [after] runs once the slot changed.
-     * [onFail] runs when Gemini could not be reached or refused, [onBlank] when it heard no words. Without a Gemini key the slot stays hidden. Arabic or broken answers are shown as they are, never thrown.
+     * [onFail] runs when Gemini could not be reached or refused, [onBlank] when it heard no words. Without a Gemini
+     * key the slot stays hidden. Arabic or broken answers are shown as they are, never thrown. An [attempt] is kept
+     * as soon as it is heard, before anything is shown: a try is not lost when he goes on or tries again meanwhile.
      */
-    protected fun hear(slot: LinearLayout, pcm: ShortArray, bubble: Boolean = true, after: () -> Unit = {}, onFail: () -> Unit = {}, onBlank: () -> Unit = {}, onHeard: (Heard) -> Unit = {}) {
+    protected fun hear(slot: LinearLayout, pcm: ShortArray, bubble: Boolean = true, after: () -> Unit = {}, onFail: () -> Unit = {}, onBlank: () -> Unit = {}, attempt: Attempt? = null, onHeard: (Heard) -> Unit = {}) {
         val g = gemini
         if (g == null || work.isShutdown) {
             slot.visibility = View.GONE
@@ -411,6 +434,7 @@ abstract class PracticeActivity : Activity() {
             var error: String? = null
             try {
                 heard = g.listen(Wav.wrap(pcm))
+                if (attempt != null) keepTry(attempt, heard)
             } catch (e: Offline) {
                 error = Txt.OFFLINE
             } catch (e: ApiError) {
@@ -425,7 +449,7 @@ abstract class PracticeActivity : Activity() {
                 val h = heard
                 when {
                     h == null -> {
-                        slot.addView(problem(error ?: Txt.UNEXPECTED) { hear(slot, pcm, bubble, after, onFail, onBlank, onHeard) }, lp(MATCH, WRAP))
+                        slot.addView(problem(error ?: Txt.UNEXPECTED) { hear(slot, pcm, bubble, after, onFail, onBlank, attempt, onHeard) }, lp(MATCH, WRAP))
                         onFail()
                     }
                     h.text.isBlank() -> {
@@ -441,6 +465,115 @@ abstract class PracticeActivity : Activity() {
             }
         }
     }
+
+    // the verdict on a try
+
+    /**
+     * Judges a try at once under his bubble in [slot]: the same words need nobody; otherwise Claude, off the main
+     * thread. The try is already kept ([hear]), so a weak network loses nothing: it then goes to the weekly review
+     * without a verdict. [askAr] is what he was asked to say.
+     */
+    protected fun judge(slot: LinearLayout, attempt: Attempt, askAr: String, h: Heard, after: () -> Unit = {}) {
+        val targetFr = attempt.targetFr
+        val now = Tries.atOnce(targetFr, h.text)
+        if (now != null) {
+            slot.addView(verdictCard(now), lp(MATCH, WRAP, t = dp(8)))
+            after()
+            return
+        }
+        if (h.lang == "ar") return // he spoke Arabic: there is no French to judge
+        val line = label(Txt.VERDICT_WAIT, 13f, pal.quiet, 600, 3)
+        slot.addView(line, lp(MATCH, WRAP, t = dp(8)))
+        if (Prefs.claudeKey(this).isBlank() || work.isShutdown) {
+            line.text = Txt.VERDICT_LATER
+            return
+        }
+        val token = slot.tag
+        val claude = Brain.of(this, db, bundle, day)
+        val app = applicationContext
+        work.execute {
+            var v: Verdict? = null
+            try {
+                v = claude.verdict(targetFr, askAr, h.text, h.unclear)
+                // Its own connection: the screen, and its database, may be gone by now.
+                val own = Db(app)
+                try { own.saveVerdict(attempt.id, v) } finally { own.close() }
+            } catch (e: Exception) {
+                // no network, a refusal, a full disk: the try itself is kept
+            }
+            runOnUiThread {
+                if (!alive || slot.tag !== token) return@runOnUiThread
+                slot.removeView(line)
+                val got = v
+                if (got != null) slot.addView(verdictCard(got), lp(MATCH, WRAP, t = dp(8)))
+                else slot.addView(line.apply { text = Txt.VERDICT_LATER }, lp(MATCH, WRAP, t = dp(8)))
+                after()
+            }
+        }
+        after()
+    }
+
+    /** A recording that ended now, of [targetFr]. */
+    protected fun attempt(kind: String, lessonId: Int, targetFr: String) = Attempt(kind, lessonId, targetFr, System.currentTimeMillis())
+
+    /** One more line in the record of his tries. Off the main thread, with its own connection: the screen may be gone. */
+    private fun keepTry(a: Attempt, h: Heard) {
+        if (h.text.isBlank() || a.id != 0L) return
+        val own = Db(applicationContext)
+        try {
+            a.id = own.addTry(TryRow(day, a.kind, a.lessonId, a.targetFr, h.text.trim(), verdict = Tries.atOnce(a.targetFr, h.text)), a.saidAt)
+        } catch (e: Exception) {
+            // a full disk must not hide what was heard
+        } finally {
+            own.close()
+        }
+    }
+
+    /** «صحيحة», «صحيحة، لكنها مختلفة عن المطلوب», «فيها خطأ» or «للتحقّق», the form to say, and the reason. */
+    private fun verdictCard(v: Verdict): View {
+        val (title, ink, soft) = when (v.kind) {
+            VerdictKind.OK -> Triple(Txt.VERDICT_OK, pal.green, pal.greenSoft)
+            VerdictKind.OTHER -> Triple(Txt.VERDICT_OTHER, pal.orangeInk, pal.orangeSoft)
+            VerdictKind.ERROR -> Triple(Txt.VERDICT_ERROR, pal.red, pal.redSoft)
+            VerdictKind.CHECK -> Triple(Txt.VERDICT_CHECK, pal.accent, pal.accentSoft)
+        }
+        val c = card(pal, soft, 14, 12)
+        val head = row()
+        if (v.kind == VerdictKind.OK) head.addView(icon(R.drawable.ic_check, ink, 16), lp(dp(16), dp(16), r = dp(6)))
+        else head.addView(View(this).apply { background = circle(ink) }, lp(dp(9), dp(9), r = dp(8)))
+        head.addView(label(title, 14f, ink, 700, 2), lp(0, WRAP, 1f))
+        c.addView(head, lp(MATCH, WRAP))
+        if (v.betterFr.isNotBlank()) {
+            val r = row()
+            r.addView(sentence(v.betterFr, 15f, 700), lp(0, WRAP, 1f))
+            r.addView(iconButton(R.drawable.ic_speaker, pal.card, ink, Txt.LISTEN_BETTER, glyph = 18).apply { setOnClickListener { speak(v.betterFr, from = it) } }, lp(dp(44), dp(44), l = dp(10)))
+            c.addView(r, lp(MATCH, WRAP, t = dp(8)))
+        }
+        if (v.whyAr.isNotBlank()) c.addView(label(mixed(v.whyAr), 14f, body, 400, 8).apply { setLineHeight(sp(22f)) }, lp(MATCH, WRAP, t = dp(6)))
+        if (v.betterFr.isNotBlank()) c.addView(row().apply { addView(whyButton(v.betterFr), lp(WRAP, WRAP)) }, lp(MATCH, WRAP, t = dp(8)))
+        if (v.kind == VerdictKind.CHECK) c.addView(label(Txt.VERDICT_CHECK_NOTE, 12f, pal.quiet, 600, 3), lp(MATCH, WRAP, t = dp(6)))
+        return c
+    }
+
+    // French he can touch
+
+    /**
+     * A French sentence whose words answer to a touch with their meaning; [ar] is the meaning shown beside it.
+     * [left]: a text of several lines, read from the left edge.
+     */
+    protected fun sentence(text: String, size: Float, weight: Int, ar: String = "", line: Float = size * 1.45f, left: Boolean = false): TextView =
+        fr(text, size, pal.ink, weight).apply {
+            setLineHeight(sp(line))
+            if (left) textAlignment = View.TEXT_ALIGNMENT_TEXT_START
+            explainer.attach(this, ar)
+        }
+
+    /** «لماذا هكذا؟»: the sentence in its colours, with the lessons that explain it. */
+    protected fun whyButton(text: String, ar: String = "", ink: Int = pal.accent): View =
+        mini(Txt.WHY, ink = ink).apply { setOnClickListener { explainer.open(text, ar) } }
+
+    /** Said once on a screen, under its first sentence. */
+    protected fun touchHint(): View = label(Txt.TOUCH_A_WORD, 12f, pal.quiet, 400, 3)
 
     /** His bubble of artboard 3: on the left, accent soft, «سمعتُك تقول:», the words with unclear ones in orange. */
     protected fun heardBubble(h: Heard): LinearLayout {
@@ -631,14 +764,17 @@ abstract class PracticeActivity : Activity() {
         said.addView(label(Txt.YOU_SAID, 13f, pal.red, 700), lp(WRAP, WRAP))
         said.addView(fr(p.saidFr, 13f, pal.red, 400).apply { paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG }, lp(0, WRAP, 1f, l = dp(4)))
         t.addView(said, lp(MATCH, WRAP))
-        t.addView(fr(p.betterFr, 15f, pal.green, 700).apply { setLineHeight(sp(21f)) }, lp(MATCH, WRAP, t = dp(4)))
+        t.addView(sentence(p.betterFr, 15f, 700, line = 21f).apply { setTextColor(pal.green) }, lp(MATCH, WRAP, t = dp(4)))
         t.addView(label(mixed(p.whyAr), 13f, body, 400, 8).apply { setLineHeight(sp(21f)) }, lp(MATCH, WRAP, t = dp(4)))
+        t.addView(row().apply { addView(whyButton(p.betterFr), lp(WRAP, WRAP)) }, lp(MATCH, WRAP, t = dp(8)))
         c.addView(t, lp(0, WRAP, 1f))
         c.addView(iconButton(R.drawable.ic_speaker, pal.accentSoft, pal.accent, Txt.LISTEN_BETTER).apply { setOnClickListener { speak(p.betterFr, from = it) } }, lp(dp(44), dp(44), l = dp(10)))
         return c
     }
 
     companion object {
+        /** True: a finished step or an old lesson opened again, only to look at it and practise. */
+        const val EXTRA_REVIEW = "review"
         private const val STARTED = "started"
         private const val PAUSED_AT = "pausedAt"
         private const val REQ_MIC = 7

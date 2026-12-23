@@ -13,6 +13,8 @@ enum class LexTab { DUE, LESSON, TALK, REPORT }
  */
 object LexiconModel {
     const val LISTEN_SIZE = 12
+    /** The ids of single words he added by a long touch: learnt in the review, too short to listen to. */
+    const val WORD_PREFIX = "w-"
     private const val NEW_PER_SET = 2
     private const val MAX_MISSES = 2
 
@@ -27,9 +29,10 @@ object LexiconModel {
      * The sentences of the day, never a template with «…» or " + ": today's lesson, then the cards due (the longest overdue
      * first), then up to two REPORT or TEST chunks not met yet, then other carded chunks, then any other, up to
      * [LISTEN_SIZE]. Within a group the order is shuffled by the date, so the same day gives the same list.
+     * [chunks] are those he has been taught ([Curriculum.ready]): fewer than twelve early on, never one too soon.
      */
     fun listenSet(cards: List<Card>, chunks: List<Chunk>, lessonId: Int, date: LocalDate): List<Chunk> {
-        val pool = chunks.filter { '…' !in it.fr && " + " !in it.fr } // "PK 12+350" is a whole sentence
+        val pool = chunks.filter { '…' !in it.fr && " + " !in it.fr && !it.id.startsWith(WORD_PREFIX) } // "PK 12+350" is a whole sentence
             .sortedBy { it.id }
             .distinctBy { it.id }
             .distinctBy { norm(it.fr) }
@@ -86,6 +89,12 @@ object LexiconModel {
     fun due(chunks: List<Chunk>, cards: List<Card>, today: LocalDate, limit: Int = 12): List<Card> {
         val known = chunks.mapTo(HashSet()) { it.id }
         return Srs.dueToday(cards.filter { it.chunkId in known }, today, limit)
+    }
+
+    /** For practice beyond the day's review: the cards he knows least, due or not. */
+    fun weakest(chunks: List<Chunk>, cards: List<Card>, limit: Int = 12): List<Card> {
+        val known = chunks.mapTo(HashSet()) { it.id }
+        return cards.filter { it.chunkId in known }.sortedWith(compareBy<Card>({ it.box }, { it.due }, { it.chunkId })).take(limit)
     }
 
     /**

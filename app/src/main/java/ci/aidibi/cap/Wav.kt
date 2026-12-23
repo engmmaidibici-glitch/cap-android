@@ -16,9 +16,16 @@ object Wav {
 
     /** A WAV file (44-byte header, PCM, mono, 16-bit, little-endian) holding the samples. */
     fun wrap(pcm: ShortArray, rate: Int = RATE): ByteArray {
-        val data = pcm.size * 2
-        val b = ByteBuffer.allocate(44 + data).order(ByteOrder.LITTLE_ENDIAN)
-        b.put("RIFF".toByteArray()).putInt(36 + data).put("WAVE".toByteArray())
+        val b = ByteBuffer.allocate(44 + pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        b.put(header(pcm.size * 2L, rate))
+        for (s in pcm) b.putShort(s)
+        return b.array()
+    }
+
+    /** The 44 bytes before [data] bytes of samples. */
+    fun header(data: Long, rate: Int): ByteArray {
+        val b = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()).putInt((36 + data).toInt()).put("WAVE".toByteArray())
         b.put("fmt ".toByteArray()).putInt(16)
             .putShort(1)          // PCM
             .putShort(1)          // mono
@@ -26,9 +33,20 @@ object Wav {
             .putInt(rate * 2)     // bytes per second
             .putShort(2)          // bytes per sample frame
             .putShort(16)         // bits per sample
-        b.put("data".toByteArray()).putInt(data)
-        for (s in pcm) b.putShort(s)
+        b.put("data".toByteArray()).putInt(data.toInt())
         return b.array()
+    }
+
+    /** The same sound at another rate, by straight lines between the samples. */
+    fun resample(pcm: ShortArray, from: Int, to: Int): ShortArray {
+        if (from == to || pcm.isEmpty()) return pcm
+        val n = (pcm.size.toLong() * to / from).toInt()
+        return ShortArray(n) { i ->
+            val x = i.toDouble() * from / to
+            val a = minOf(x.toInt(), pcm.size - 1)
+            val b = minOf(a + 1, pcm.size - 1)
+            (pcm[a] + (pcm[b] - pcm[a]) * (x - a)).toInt().toShort()
+        }
     }
 
     /** The samples of a file made by [wrap] (its 44-byte header skipped); none when there is nothing after the header. */
@@ -94,5 +112,44 @@ object Wav {
     private fun isSpeech(pcm: ShortArray, from: Int, to: Int, threshold: Int): Boolean {
         for (i in from until to) if (abs(pcm[i].toInt()) >= threshold) return true
         return false
+    }
+}
+
+/**
+ * Writes a long PCM16 mono WAV piece by piece, so an hour's sound never sits in memory. The rate is that of the
+ * first piece; a piece at another rate is brought to it. The sizes in the header are filled in when it closes.
+ */
+class WavFile(file: java.io.File) : java.io.Closeable {
+    private val out = java.io.RandomAccessFile(file, "rw").apply {
+        setLength(0)
+        write(ByteArray(HEADER))
+    }
+    private var rate = 0
+    private var bytes = 0L
+
+    fun add(pcm: ShortArray, at: Int) {
+        if (rate == 0) rate = at
+        val p = if (at == rate) pcm else Wav.resample(pcm, at, rate)
+        val b = java.nio.ByteBuffer.allocate(p.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        b.asShortBuffer().put(p)
+        out.write(b.array())
+        bytes += b.capacity()
+    }
+
+    fun silence(ms: Int) {
+        val n = (rate.toLong() * ms / 1000L).toInt() * 2
+        out.write(ByteArray(n))
+        bytes += n
+    }
+
+    override fun close() {
+        out.use {
+            it.seek(0)
+            it.write(Wav.header(bytes, if (rate == 0) Wav.RATE else rate))
+        }
+    }
+
+    private companion object {
+        const val HEADER = 44
     }
 }

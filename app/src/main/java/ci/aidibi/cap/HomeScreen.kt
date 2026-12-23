@@ -1,6 +1,7 @@
 package ci.aidibi.cap
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
 import android.text.SpannableString
@@ -30,6 +31,12 @@ class HomeScreen(
     private val onMissionUsed: (Chunk) -> Unit,
     /** The speaker: says the French aloud; the speaker tapped shows «…» while the voice is fetched. */
     private val onSpeak: (String, View) -> Unit,
+    /** A finished step touched: its screen opens again to look at it. */
+    private val onReopen: (Step, Int) -> Unit,
+    /** Word meanings and «لماذا هكذا؟» on the mission. */
+    private val explainer: Explainer,
+    /** Opens another screen: the lessons, the bedtime loop, a past day. */
+    private val onOpen: (Intent) -> Unit,
 ) {
     private fun dp(v: Int) = ctx.dp(v)
     private var today: LocalDate = LocalDate.now()
@@ -41,8 +48,9 @@ class HomeScreen(
         val logs = db.days(first, today) // all history since first use: a few hundred rows at most
         val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(ctx), Prefs.passed(ctx, today)))
         val focus = (db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT).focusLessonIds
-        val lessonNo = HomeModel.lessonOfDay(plan, logs, today, bundle.lessons.size, focus)
-        val lesson = bundle.lessons.firstOrNull { it.id == lessonNo }
+        val lessonNo = HomeModel.lessonOfDay(plan, logs, today, bundle.order, focus)
+        val lesson = bundle.lesson(lessonNo)
+        val taught = HomeModel.taught(logs, today, lessonNo)
         val hero = HomeModel.hero(plan, HomeModel.practiceMin(logs, today), HomeModel.streak(logs, today))
 
         // The ring of the step to do now reaches past the timeline's edge into this padding.
@@ -54,19 +62,25 @@ class HomeScreen(
         page.addView(header(now), lp(MATCH, WRAP))
         keyWarning()?.let { page.addView(it, lp(MATCH, WRAP, t = dp(12))) }
         page.addView(heroCard(hero), lp(MATCH, WRAP, t = dp(12)))
+        for (m in Reviews.missing(db, today)) page.addView(missingCard(m), lp(MATCH, WRAP, t = dp(10)))
         page.addView(ctx.label(Txt.TODAY_PLAN, 13f, pal.quiet, 700), lp(MATCH, WRAP, t = dp(12)))
-        page.addView(timeline(plan, lesson, lessonNo, missionChunk(lessonNo, today)), lp(MATCH, WRAP, t = dp(12)))
+        page.addView(timeline(plan, lesson, lessonNo, missionChunk(lessonNo, today, taught)), lp(MATCH, WRAP, t = dp(12)))
+        val more = ctx.row().apply { gravity = Gravity.TOP }
+        more.addView(door(R.drawable.ic_book, Txt.MY_LESSONS, Txt.lessonsTaken(Curriculum.done(logs).count { it in bundle.order }, bundle.lessons.size), LessonsActivity::class.java), lp(0, MATCH, 1f))
+        more.addView(door(R.drawable.ic_moon, Txt.NIGHT, Txt.NIGHT_CARD, NightActivity::class.java), lp(0, MATCH, 1f, l = dp(10)))
+        page.addView(more, lp(MATCH, WRAP, t = dp(18), b = dp(8)))
         return page
     }
 
     /**
      * Today's mission: the one already given today, else [Mission.pick] from the shipped chunks (written and
-     * reviewed in advance), saved at once so that it does not change during the day.
+     * reviewed in advance) whose grammar he has been taught, saved at once so that it does not change during the day.
      */
-    private fun missionChunk(lessonNo: Int, today: LocalDate): Chunk? {
-        if (bundle.chunks.isEmpty()) return null
+    private fun missionChunk(lessonNo: Int, today: LocalDate, taught: Set<Int>): Chunk? {
+        val chunks = bundle.chunks.filter { Curriculum.ready(it, taught) }.ifEmpty { bundle.chunks }
+        if (chunks.isEmpty()) return null
         db.missionFor(today)?.let { id -> bundle.chunks.firstOrNull { it.id == id }?.let { return it } }
-        val c = Mission.pick(lessonNo, bundle.chunks, db.usedMissionIds(), today)
+        val c = Mission.pick(lessonNo, chunks, db.usedMissionIds(), today)
         db.saveMission(today, c.id)
         return c
     }
@@ -134,6 +148,38 @@ class HomeScreen(
         return c
     }
 
+    /** A past day whose review or better version never came: said here until he asks for it. */
+    private fun missingCard(m: Missing): View {
+        val c = ctx.column().apply {
+            background = ctx.ripple(pal.orangeSoft, pal.orangeInk, 14)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onOpen(DayActivity.of(ctx, m.date)) }
+        }
+        c.addView(ctx.label(Txt.missing(m.date, m.talks.isNotEmpty(), m.story), 14f, pal.orangeInk, 700, 4), lp(MATCH, WRAP))
+        c.addView(ctx.label(Txt.OPEN_AND_ASK, 13f, pal.orangeInk, 500, 2), lp(MATCH, WRAP, t = dp(4)))
+        return c
+    }
+
+    /** A way to another screen: an icon, its name, and a line on it. */
+    private fun door(icon: Int, name: String, hint: String, screen: Class<*>): View {
+        val c = ctx.column().apply {
+            background = ctx.ripple(pal.card, pal.accent, 14)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            contentDescription = name
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onOpen(Intent(ctx, screen)) }
+        }
+        val top = ctx.row()
+        top.addView(ctx.icon(icon, pal.accent, 18), lp(dp(18), dp(18), r = dp(8)))
+        top.addView(ctx.label(name, 15f, pal.ink, 700), lp(0, WRAP, 1f))
+        c.addView(top, lp(MATCH, WRAP))
+        c.addView(ctx.label(hint, 12f, pal.quiet, 400, 3), lp(MATCH, WRAP, t = dp(6)))
+        return c
+    }
+
     // the goal card
 
     private fun heroCard(h: Hero): View {
@@ -176,7 +222,7 @@ class HomeScreen(
         val whens = HomeModel.whens(plan.steps)
         plan.steps.forEachIndexed { i, s ->
             val row = when {
-                s.state == StepState.DONE -> doneRow(s, lesson, whens[i])
+                s.state == StepState.DONE -> doneRow(s, lesson, lessonNo, whens[i])
                 s.kind == StepKind.MISSION -> missionRow(whens[i], mission)
                 s.state == StepState.NOW -> nowRow(s, lesson, lessonNo, whens[i])
                 s.state == StepState.PASSED -> passedRow(s, lesson, lessonNo, whens[i])
@@ -205,7 +251,8 @@ class HomeScreen(
     /** «7:05 · تمّ», «الظهر 13:00 · 7 دقائق · الآن»: small, bold, slightly spaced. */
     private fun tag(text: String, color: Int) = ctx.label(text, 11f, color, 700).apply { letterSpacing = 0.02f }
 
-    private fun doneRow(s: Step, lesson: Lesson?, whenText: String): View {
+    /** A finished step; a touch opens it again, only to look at it. */
+    private fun doneRow(s: Step, lesson: Lesson?, lessonNo: Int, whenText: String): View {
         val dot = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER
             background = circle(pal.green)
@@ -214,7 +261,14 @@ class HomeScreen(
         val body = ctx.row()
         body.addView(ctx.label(name(s, lesson), 14f, pal.ink, 600, 2), lp(0, WRAP, 1f))
         body.addView(tag(whenText, pal.green), lp(WRAP, WRAP, l = dp(8)))
-        return stepRow(dot, dotLp(), body, centred = true)
+        body.addView(ctx.icon(R.drawable.ic_chevron, pal.muted, 16).apply { rotation = 180f }, lp(dp(16), dp(16), l = dp(4)))
+        return stepRow(dot, dotLp(), body, centred = true).apply {
+            background = ctx.ripple(0, pal.accent, 10)
+            minimumHeight = dp(40)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onReopen(s, lessonNo) }
+        }
     }
 
     private fun missionRow(whenText: String, chunk: Chunk?): View {
@@ -223,13 +277,18 @@ class HomeScreen(
         body.addView(tag(whenText + HomeModel.SEP + Txt.STEP_MISSION, pal.orangeInk), lp(MATCH, WRAP))
         if (chunk != null) {
             val c = ctx.card(pal, pal.orangeSoft)
-            c.addView(ctx.fr("«\u00A0" + chunk.fr + "\u00A0»", 15f, pal.ink, 600).apply { setLineHeight(ctx.sp(21f)) }, lp(MATCH, WRAP))
+            c.addView(ctx.fr(chunk.fr, 16f, pal.ink, 600).apply {
+                setLineHeight(ctx.sp(23f))
+                explainer.attach(this, chunk.ar)
+            }, lp(MATCH, WRAP))
+            c.addView(ctx.label(chunk.ar, 13f, pal.quiet, 400, 3), lp(MATCH, WRAP, t = dp(4)))
             val buttons = ctx.row()
             buttons.addView(ctx.pill(Txt.MISSION_USED, pal.orange, pal.onOrange).apply { setOnClickListener { onMissionUsed(chunk) } }, lp(0, dp(44), 1f))
             buttons.addView(ctx.iconButton(R.drawable.ic_speaker, pal.card, pal.orangeInk, Txt.LISTEN_PHRASE).apply {
                 setOnClickListener { onSpeak(chunk.fr, it) }
             }, lp(dp(44), dp(44), l = dp(8)))
             c.addView(buttons, lp(MATCH, WRAP, t = dp(10)))
+            c.addView(ctx.pill(Txt.WHY, pal.card, pal.orangeInk, 13f).apply { setOnClickListener { explainer.open(chunk.fr, chunk.ar) } }, lp(MATCH, dp(40), t = dp(8)))
             body.addView(c, lp(MATCH, WRAP, t = dp(6)))
         }
         return stepRow(dot, dotLp(), body)

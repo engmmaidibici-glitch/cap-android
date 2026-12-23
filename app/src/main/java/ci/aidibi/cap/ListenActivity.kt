@@ -34,9 +34,8 @@ class ListenActivity : PracticeActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        val chunks = db.allChunks(bundle)
-        val byId = chunks.associateBy { it.id }
-        val row = db.listenDay(day) ?: newDay(chunks)
+        val byId = db.allChunks(bundle).associateBy { it.id }
+        val row = db.listenDay(day) ?: newDay(readyChunks())
         lessonNo = row.lessonId
         items = row.ids.mapNotNull { byId[it] }
         if (items.isEmpty()) {
@@ -44,7 +43,7 @@ class ListenActivity : PracticeActivity() {
             return
         }
         counted.addAll(row.counted)
-        val first = items.indexOfFirst { it.id !in counted }.coerceAtLeast(0)
+        val first = if (reviewing) 0 else items.indexOfFirst { it.id !in counted }.coerceAtLeast(0)
         index = (b?.getInt(INDEX) ?: first).coerceIn(0, items.size - 1)
         build()
         show()
@@ -106,13 +105,15 @@ class ListenActivity : PracticeActivity() {
         val item = items[index]
         page.removeAllViews()
         val c = card(pal, pal.card, 16, 16)
-        c.addView(fr(item.fr, 22f, pal.ink, 700).apply { setLineHeight(sp(30f)) }, lp(MATCH, WRAP))
+        c.addView(sentence(item.fr, 22f, 700, item.ar, line = 32f), lp(MATCH, WRAP))
         c.addView(label(item.ar, 15f, pal.quiet, 400, 6), lp(MATCH, WRAP, t = dp(8)))
         val r = row()
         r.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(item.fr, from = it) } }, lp(WRAP, WRAP))
-        r.addView(mini(slowText()).apply { setOnClickListener { speak(item.fr, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(8)))
+        r.addView(mini(slowText()).apply { setOnClickListener { speak(item.fr, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(6)))
+        r.addView(whyButton(item.fr, item.ar), lp(WRAP, WRAP, l = dp(6)))
         c.addView(r, lp(MATCH, WRAP, t = dp(14)))
         page.addView(c, lp(MATCH, WRAP))
+        page.addView(touchHint(), lp(MATCH, WRAP, t = dp(8)))
         heardSlot = column().apply { visibility = View.GONE }
         page.addView(heardSlot, lp(MATCH, WRAP, t = dp(12)))
         notice(Txt.LISTEN_HINT, pal.quiet)
@@ -140,11 +141,17 @@ class ListenActivity : PracticeActivity() {
             after = { scroll.post { if (alive) scroll.fullScroll(View.FOCUS_DOWN) } },
             onFail = { count(item) }, // offline or refused: what he recorded counts (R33)
             onBlank = { check(item, "") },
+            attempt = attempt(Tries.LISTEN, item.lessonId ?: 0, item.fr),
         ) { h -> check(item, h.text) }
     }
 
     /** Gemini answered: the repeat counts, or it is one more miss of this sentence. */
     private fun check(item: Chunk, heard: String) {
+        if (reviewing) {
+            val near = LexiconModel.shadowed(item.fr, heard)
+            if (item == items[index]) notice(if (near) Txt.SHADOW_GOOD else Txt.SHADOW_MISS, if (near) pal.green else pal.orangeInk)
+            return
+        }
         if (item.id in counted) return
         val before = misses[item.id] ?: 0
         if (LexiconModel.counts(LexiconModel.shadowed(item.fr, heard), before)) {
@@ -156,6 +163,7 @@ class ListenActivity : PracticeActivity() {
     }
 
     private fun count(item: Chunk) {
+        if (reviewing) return // it was all counted already
         counted.add(item.id)
         db.saveListenDay(ListenDay(day, lessonNo, items.map { it.id }, counted))
         if (finished()) markDone(StepKind.LISTEN) // saved even if he leaves without «تمّ»
@@ -170,6 +178,7 @@ class ListenActivity : PracticeActivity() {
         total.text = Txt.shadowCount(n, items.size)
         setProgress(fill, n.toFloat() / items.size)
         next.text = when {
+            reviewing -> Txt.NEXT
             finished() -> Txt.STEP_DONE
             items[index].id in counted -> Txt.NEXT
             else -> Txt.SKIP
@@ -179,6 +188,11 @@ class ListenActivity : PracticeActivity() {
     /** To the next sentence not repeated yet, round to the start again; «تمّ» when there is none. */
     private fun forward() {
         if (recording) return
+        if (reviewing) {
+            index = (index + 1) % items.size
+            show()
+            return
+        }
         if (finished()) {
             complete(StepKind.LISTEN)
             return

@@ -86,9 +86,14 @@ class BilanActivity : PracticeActivity() {
                 contentDescription = ch.fr
                 isClickable = true
                 setOnClickListener { speak(ch.fr, from = it) }
+                setOnLongClickListener {
+                    explainer.open(ch.fr, ch.ar)
+                    true
+                }
             })
         }
         c.addView(flow, lp(MATCH, WRAP, t = dp(8)))
+        c.addView(label(Txt.CHIPS_HINT, 12f, pal.quiet, 400, 3), lp(MATCH, WRAP, t = dp(8)))
         return c
     }
 

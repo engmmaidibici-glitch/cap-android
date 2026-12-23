@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private val player: Player by lazy { Player(this) } // the recordings on «التقدّم»
     private var gemini: Gemini? = null
     private var fetchingFrom: View? = null // the speaker showing «…» while its voice is fetched (R52)
+    private val explainer: Explainer by lazy { Explainer(this, pal, db, bundle) { fr, speed, v -> speak(fr, v, speed) } }
     private var opening = false // a screen is being opened: a second tap must not open another
 
     override fun onCreate(b: Bundle?) {
@@ -68,8 +69,8 @@ class MainActivity : Activity() {
     }
 
     /**
-     * R52: with a Gemini key, today's lesson (template, examples, model sentence) and the twelve listening
-     * sentences are voiced ahead in the background, so they play at once later on a weak network.
+     * R52: with a Gemini key, today's lesson (template, examples, model sentence, its short lines) and the
+     * listening sentences are voiced ahead in the background, so they play at once later on a weak network.
      */
     private fun prefetch() {
         if (Prefs.geminiKey(this).isBlank()) return
@@ -78,9 +79,10 @@ class MainActivity : Activity() {
         val logs = db.days(minOf(first, today), today)
         val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(this)))
         val focus = (db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT).focusLessonIds
-        val n = HomeModel.lessonOfDay(plan, logs, today, bundle.lessons.size, focus)
+        val n = HomeModel.lessonOfDay(plan, logs, today, bundle.order, focus)
+        val lesson = bundle.lesson(n)
         val texts = ArrayList<String>()
-        bundle.lessons.firstOrNull { it.id == n }?.let { l ->
+        lesson?.let { l ->
             texts += LessonText.templateSpeech(l)
             texts += l.examples.map { it.fr }
             texts += l.tryExpectedFr
@@ -91,9 +93,17 @@ class MainActivity : Activity() {
             val byId = chunks.associateBy { it.id }
             kept.mapNotNull { byId[it] }
         } else {
-            LexiconModel.listenSet(db.cards(), chunks, n, today) // as the listening will choose them, nothing saved
+            // as the listening will choose them, nothing saved
+            val taught = HomeModel.taught(logs, today, n)
+            LexiconModel.listenSet(db.cards(), chunks.filter { Curriculum.ready(it, taught) }, n, today)
         }
         texts += listen.map { it.fr }
+        // Last, the short lines of the lesson: «je suis», «tu es»…
+        for (b in lesson?.blocks.orEmpty()) when (b) {
+            is Block.Show -> texts += b.line.fr
+            is Block.Rows -> texts += b.lines.map { LexiconModel.speech(it.fr) }
+            else -> Unit
+        }
         Prefetch.run(this, texts)
     }
 
@@ -103,6 +113,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        explainer.close()
         quiet()
         db.close()
         super.onDestroy()
@@ -147,21 +158,22 @@ class MainActivity : Activity() {
 
     private fun render() {
         player.stop()
+        explainer.close()
         content.removeAllViews()
         // On a wide screen (an unfolded phone, landscape) the page stays readable and centred.
         val wide = resources.displayMetrics.widthPixels > dp(680)
         val width = if (wide) dp(640) else MATCH
         if (tab == 2) {
             // It scrolls its own rows, so it is not put in a ScrollView.
-            val words = LexiconScreen(this, pal, db, bundle, lex, ::openReview) { fr, v -> speak(fr, v) }.build()
+            val words = LexiconScreen(this, pal, db, bundle, lex, ::openReview, { fr, v -> speak(fr, v) }, explainer::open).build()
             content.addView(words, FrameLayout.LayoutParams(width, MATCH, Gravity.CENTER_HORIZONTAL))
             renderNav()
             return
         }
         val page = when (tab) {
-            0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed) { fr, v -> speak(fr, v) }.build()
+            0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed, { fr, v -> speak(fr, v) }, ::reopen, explainer, ::open).build()
             1 -> TalkTab(this, pal, bundle, ::openTalk).build()
-            else -> ProgressScreen(this, pal, db, player).build()
+            else -> ProgressScreen(this, pal, db, player) { open(DayActivity.of(this, it)) }.build()
         }
         content.addView(ScrollView(this).apply {
             isFillViewport = true
@@ -207,12 +219,38 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * A finished step touched: its screen, to look at it again. A conversation opens with its day (the lines, the
+     * review, or the review still to ask for); the mission is taken apart.
+     */
+    private fun reopen(s: Step, lessonNo: Int) {
+        fun again(screen: Class<*>) = Intent(this, screen).putExtra(PracticeActivity.EXTRA_REVIEW, true)
+        when (s.kind) {
+            StepKind.LESSON -> open(again(LessonActivity::class.java).putExtra(LessonActivity.EXTRA_LESSON, lessonNo))
+            StepKind.MON_JOUR -> open(again(MonJourActivity::class.java))
+            StepKind.LISTEN -> open(again(ListenActivity::class.java))
+            StepKind.REVIEW -> open(again(ReviewActivity::class.java))
+            // Told but never heard (no network): the recorder again. Heard: his day, so that nothing replaces it.
+            StepKind.RACONTE -> if (db.raconteFor(LocalDate.now()) == null) openTalk(TalkMode.RACONTE, null) else openDay()
+            StepKind.TALK -> {
+                val today = LocalDate.now()
+                // Sunday's test still waiting to be sent has its button on its own screen.
+                val unsent = TalkModel.modeFor(StepKind.TALK, today) == TalkMode.SUNDAY_TEST && db.test(today)?.words == 0
+                if (unsent) openTalk(TalkMode.SUNDAY_TEST, null) else openDay()
+            }
+            StepKind.MAKEUP -> openDay()
+            StepKind.MISSION -> db.missionFor(LocalDate.now())?.let { id -> bundle.chunks.firstOrNull { it.id == id } }?.let { explainer.open(it.fr, it.ar) }
+        }
+    }
+
     /** Opens one screen; a double tap before this one is left behind opens nothing more (item 14). */
     private fun open(i: Intent) {
         if (opening) return
         opening = true
         startActivity(i)
     }
+
+    private fun openDay() = open(DayActivity.of(this, LocalDate.now()))
 
     private fun openReview() = open(Intent(this, ReviewActivity::class.java))
 
@@ -245,11 +283,11 @@ class MainActivity : Activity() {
      * Says the French aloud with the saved Gemini key and voice (the phone's French voice when there is none);
      * [from], the speaker tapped, shows «…» until the sound starts.
      */
-    private fun speak(fr: String, from: View? = null) {
+    private fun speak(fr: String, from: View? = null, speed: Float = 1f) {
         val g = gemini ?: Prefs.gemini(this).also { gemini = it }
         val v = voice ?: Voice(this, g).also { voice = it }
         fetching(from)
-        v.say(fr, started = { fetching(null) }) {
+        v.say(fr, speed, started = { fetching(null) }) {
             fetching(null)
             g?.let { Prefs.saveModels(this, it) }
         }

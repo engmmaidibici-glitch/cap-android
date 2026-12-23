@@ -31,15 +31,16 @@ class ReviewActivity : PracticeActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        val chunks = db.allChunks(bundle)
+        val chunks = readyChunks() // a card waits until he has been taught what it needs
         byId = chunks.associateBy { it.id }
         ids = b?.getStringArrayList(IDS)?.filter { it in byId }
-            ?: LexiconModel.due(chunks, db.cards(), day).map { it.chunkId }
+            ?: if (reviewing) LexiconModel.weakest(chunks, db.cards()).map { it.chunkId }
+            else LexiconModel.due(chunks, db.cards(), day).map { it.chunkId }
         index = (b?.getInt(INDEX) ?: 0).coerceIn(0, ids.size)
         revealed = b?.getBoolean(REVEALED) ?: false
         build()
         // Nothing due: the step is done as it is.
-        if (ids.isEmpty()) markDone(StepKind.REVIEW)
+        if (ids.isEmpty() && !reviewing) markDone(StepKind.REVIEW)
         show()
     }
 
@@ -114,11 +115,15 @@ class ReviewActivity : PracticeActivity() {
             background = shape(pal.accentSoft, dp(16).toFloat())
             setPadding(dp(14), dp(14), dp(14), dp(14))
         }
-        c.addView(fr(item.fr, 20f, pal.ink, 700).apply { setLineHeight(sp(28f)) }, lp(0, WRAP, 1f))
+        c.addView(sentence(item.fr, 20f, 700, item.ar, line = 29f), lp(0, WRAP, 1f))
         c.addView(iconButton(R.drawable.ic_speaker, pal.card, pal.accent, Txt.LISTEN_PHRASE).apply {
             setOnClickListener { speak(LexiconModel.speech(item.fr), from = it) }
         }, lp(dp(44), dp(44), l = dp(12)))
         answer.addView(c, lp(MATCH, WRAP))
+        val under = row()
+        under.addView(whyButton(item.fr, item.ar), lp(WRAP, WRAP))
+        under.addView(touchHint(), lp(0, WRAP, 1f, l = dp(10)))
+        answer.addView(under, lp(MATCH, WRAP, t = dp(10)))
         buttons.removeAllViews()
         buttons.addView(pill(Txt.DID_NOT_KNOW, pal.redSoft, pal.red, 15f).apply { setOnClickListener { mark(false) } }, lp(0, dp(48), 1f))
         buttons.addView(pill(Txt.KNEW, pal.green, pal.onGreen, 15f).apply { setOnClickListener { mark(true) } }, lp(0, dp(48), 1f, l = dp(10)))
@@ -127,7 +132,8 @@ class ReviewActivity : PracticeActivity() {
 
     private fun mark(knew: Boolean) {
         if (recording || !revealed || index >= ids.size) return
-        db.cards().firstOrNull { it.chunkId == ids[index] }?.let { db.saveCard(Srs.review(it, knew, day)) }
+        // Practised again after the day's review: no box moves, or a card would climb twice in a day.
+        if (!reviewing) db.cards().firstOrNull { it.chunkId == ids[index] }?.let { db.saveCard(Srs.review(it, knew, day)) }
         index++
         revealed = false
         show()
@@ -144,7 +150,8 @@ class ReviewActivity : PracticeActivity() {
             return
         }
         notice(Txt.REVIEW_HINT, pal.quiet)
-        hear(heardSlot, pcm)
+        val item = byId.getValue(ids[index])
+        hear(heardSlot, pcm, attempt = attempt(Tries.REVIEW, item.lessonId ?: 0, item.fr))
     }
 
     private fun showEnd() {

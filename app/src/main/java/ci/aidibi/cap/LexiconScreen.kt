@@ -54,6 +54,8 @@ class LexiconScreen(
     private val onReview: () -> Unit,
     /** The speaker: says the French aloud; the speaker tapped shows «…» while the voice is fetched (R52). */
     private val onSpeak: (String, View) -> Unit,
+    /** A phrase touched: «لماذا هكذا؟», with its meaning. */
+    private val onWhy: (String, String) -> Unit,
 ) {
     private fun dp(v: Int) = ctx.dp(v)
 
@@ -61,9 +63,18 @@ class LexiconScreen(
     private val chunks = db.allChunks(bundle)
     private val cards = db.cards()
     private val byChunk = cards.associateBy { it.chunkId }
-    private val dueCount = LexiconModel.due(chunks, cards, today, Int.MAX_VALUE).size
+    /** What the review will ask: a phrase whose grammar he has not been taught yet waits. */
+    private val asked = readyIds()
+    private val dueCount = LexiconModel.due(chunks.filter { it.id in asked }, cards, today, Int.MAX_VALUE).size
     private var tab = state.tab ?: if (dueCount > 0) LexTab.DUE else LexTab.LESSON
     private var shown: List<Chunk> = emptyList()
+
+    private fun readyIds(): Set<String> {
+        val logs = db.days(minOf(Prefs.firstDay(ctx), today), today)
+        val teacher = db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT
+        val taught = HomeModel.taught(logs, today, Brain.today(ctx, bundle, logs, today, teacher))
+        return chunks.filter { Curriculum.ready(it, taught) }.mapTo(HashSet()) { it.id }
+    }
 
     private val adapter = Rows()
     private lateinit var list: ListView
@@ -208,7 +219,8 @@ class LexiconScreen(
     }
 
     private fun refresh() {
-        shown = LexiconModel.filter(chunks, cards, state.query, tab, today)
+        val from = if (tab == LexTab.DUE && state.query.isBlank()) chunks.filter { it.id in asked } else chunks
+        shown = LexiconModel.filter(from, cards, state.query, tab, today)
         adapter.notifyDataSetChanged()
         empty.text = when {
             state.query.isNotBlank() -> Txt.NO_RESULTS
@@ -248,13 +260,14 @@ class LexiconScreen(
             r.bars.contentDescription = Txt.strength(strength)
             ctx.loading(r.speaker, false, pal.accent) // a reused row never keeps another phrase's «…»
             r.speaker.setOnClickListener { onSpeak(LexiconModel.speech(c.fr), it) }
+            view.setOnClickListener { onWhy(c.fr, c.ar) }
             return view
         }
 
         private fun newRow(): View {
             val v = ctx.row().apply {
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
-                background = shape(pal.card, dp(14).toFloat())
+                background = ctx.ripple(pal.card, pal.accent, 14)
                 setPadding(dp(12), dp(10), dp(12), dp(10))
             }
             val t = ctx.column()

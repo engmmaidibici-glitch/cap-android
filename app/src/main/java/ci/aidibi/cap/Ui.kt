@@ -8,7 +8,7 @@ import android.graphics.PorterDuff
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.TypefaceSpan
@@ -62,6 +62,25 @@ class Pal(ctx: Context) {
     val red = c(0xFFB42318, 0xFFF97066)         // text
     val redFill = c(0xFFD92D20, 0xFFE5483D)
     val redSoft = c(0xFFFDECEC, 0xFF3A1B1B)
+
+    /** The colour of what a piece of a sentence does: its words, and the ground under them. One role, one colour, everywhere. */
+    fun roleInk(r: Role): Int = when (r) {
+        Role.WHO -> c(0xFF5B34B5, 0xFFC7B5FA)
+        Role.VERB -> c(0xFFB3261E, 0xFFFF9A92)
+        Role.SMALL -> c(0xFF7A5200, 0xFFF3D07A)
+        Role.THING -> c(0xFF146C34, 0xFF86DEA8)
+        Role.TIME -> c(0xFF0B6470, 0xFF7FD9E3)
+        Role.KEY -> c(0xFF1D46BD, 0xFFA3BBFB)
+    }
+
+    fun roleSoft(r: Role): Int = when (r) {
+        Role.WHO -> c(0xFFEFE9FC, 0xFF2C2148)
+        Role.VERB -> c(0xFFFDE7E5, 0xFF3F1D1C)
+        Role.SMALL -> c(0xFFFFF1CC, 0xFF382C0E)
+        Role.THING -> c(0xFFE1F4E8, 0xFF14301F)
+        Role.TIME -> c(0xFFDBF3F5, 0xFF0F3138)
+        Role.KEY -> c(0xFFE4EBFD, 0xFF1D2A4D)
+    }
 }
 
 /** The bundled fonts: IBM Plex Sans Arabic in four weights for Arabic, Inter (variable) for French. */
@@ -244,14 +263,26 @@ fun Context.loading(v: View, on: Boolean, ink: Int) {
     }
 }
 
-/** Arabic text whose French words ([LessonText.latinRuns]) are set in Inter, as in artboard 2's «de + le». */
+/**
+ * Arabic text whose French ([LessonText.frenchRuns]) is set in Inter, as in artboard 2's «de + le», and held apart
+ * from the line around it by invisible marks (LRI … PDI): «l'» keeps its apostrophe after it, «-er» its hyphen
+ * before it, and a French question its «?» at the end.
+ */
 fun Context.mixed(text: String): CharSequence {
-    val runs = LessonText.latinRuns(text)
+    val runs = LessonText.frenchRuns(text)
     if (runs.isEmpty()) return text
-    val s = SpannableString(text)
     val inter = Fonts.inter(this)
-    for (r in runs) s.setSpan(TypefaceSpan(inter), r.first, r.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-    return s
+    val s = SpannableStringBuilder()
+    var at = 0
+    for (r in runs) {
+        s.append(text, at, r.first).append('\u2066')
+        val from = s.length
+        s.append(text, r.first, r.last + 1)
+        s.setSpan(TypefaceSpan(inter), from, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        s.append('\u2069')
+        at = r.last + 1
+    }
+    return s.append(text, at, text.length)
 }
 
 /** A track with a fill from the start side: the share of the day's goal. */

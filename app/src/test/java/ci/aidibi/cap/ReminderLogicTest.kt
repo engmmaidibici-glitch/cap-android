@@ -16,7 +16,7 @@ class ReminderLogicTest {
     private fun at(h: Int, m: Int, day: LocalDate = D) = LocalDateTime.of(day, LocalTime.of(h, m))
 
     private fun plan(done: Set<StepKind> = emptySet(), yesterday: Boolean = true) =
-        DayPlan.build(DayInput(D, done, 3, yesterday, false, t))
+        DayPlan.build(DayInput(D, done, yesterday, false, t))
 
     private val evening = setOf(StepKind.TALK, StepKind.RACONTE, StepKind.REVIEW)
 
@@ -64,8 +64,9 @@ class ReminderLogicTest {
 
     @Test fun eveningAndLastWhileAnyEveningStepIsOpen() {
         for (slot in listOf(Slot.EVENING, Slot.LAST)) {
-            for (open in evening) assertTrue("$slot with $open open", ReminderLogic.shouldNotify(slot, plan(evening - open)))
-            assertFalse("$slot when done", ReminderLogic.shouldNotify(slot, plan(evening)))
+            for (open in evening) assertTrue("$slot with $open open", ReminderLogic.shouldNotify(slot, plan(evening - open + StepKind.LISTEN)))
+            assertTrue("$slot with only the listening open", ReminderLogic.shouldNotify(slot, plan(evening)))
+            assertFalse("$slot when done", ReminderLogic.shouldNotify(slot, plan(evening + StepKind.LISTEN)))
         }
     }
 
@@ -83,8 +84,18 @@ class ReminderLogicTest {
     @Test fun eveningText() {
         assertEquals(
             "جلسة المساء لم تكتمل" to "تبقّى 15 دقيقة. يبقى هذا التذكير ظاهراً حتى تنهي الجلسة.",
-            ReminderLogic.text(Slot.EVENING, plan(), 15),
+            ReminderLogic.text(Slot.EVENING, plan(setOf(StepKind.LISTEN)), 15),
         )
+    }
+
+    @Test fun theEveningAlsoSaysTheListeningMissedAtNoon() {
+        val both = ReminderLogic.text(Slot.EVENING, plan(), 22).second
+        assertTrue(both, both.startsWith("تبقّى 22 دقيقة. والاستماع والترديد ما زال مفتوحاً أيضاً."))
+        assertTrue(ReminderLogic.text(Slot.LAST, plan(), 22).second.contains("والاستماع والترديد"))
+        // Only the listening is left: it is not called the evening session.
+        val only = ReminderLogic.text(Slot.EVENING, plan(evening), 7)
+        assertEquals("الاستماع ما زال مفتوحاً", only.first)
+        assertFalse(ReminderLogic.text(Slot.LAST, plan(evening), 7).second.contains("جلسة المساء"))
     }
 
     @Test fun morningTextSaysTheMakeupWhenOwed() {
@@ -137,5 +148,11 @@ class ReminderLogicTest {
 
     @Test fun noStreakToLoseIsNotCalledInDanger() {
         assertFalse(widget(0, false, 0).sub.contains("خطر"))
+    }
+
+    @Test fun theLastReminderStandsInTheEveningOnesPlace() {
+        val t = ReminderTimes()
+        assertEquals(listOf(Slot.MORNING, Slot.NOON, Slot.EVENING), ReminderLogic.standing(t.last.minusMinutes(1), t))
+        assertEquals(listOf(Slot.MORNING, Slot.NOON, Slot.LAST), ReminderLogic.standing(t.last, t))
     }
 }

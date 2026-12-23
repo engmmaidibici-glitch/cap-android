@@ -21,21 +21,20 @@ data class ReminderTimes(
 data class Step(val kind: StepKind, val at: LocalTime, val state: StepState)
 
 /**
- * [lastLessonId] is the last lesson completed before [date], 0 on the first day. [passed]: the network steps he
- * moved past today because the network or a key failed (R51); a passed step is not done.
+ * [passed]: the network steps he moved past today because the network or a key failed (R51); a passed step is not
+ * done.
  */
 data class DayInput(
     val date: LocalDate,
     val done: Set<StepKind>,
-    val lastLessonId: Int,
     val yesterdayTalkDone: Boolean,
     val isFirstDay: Boolean,
     val times: ReminderTimes,
     val passed: Set<StepKind> = emptySet(),
 )
 
-/** [lessonId] is not limited to the lessons that exist: the screen does that. */
-data class Plan(val steps: List<Step>, val lessonId: Int, val makeupRequired: Boolean) {
+/** [holdLesson]: a makeup is owed, so no new lesson yet ([HomeModel.lessonOfDay] stays on the last one). */
+data class Plan(val steps: List<Step>, val holdLesson: Boolean, val makeupRequired: Boolean) {
     val next: Step? get() = steps.firstOrNull { it.state == StepState.NOW }
 }
 
@@ -63,8 +62,7 @@ object DayPlan {
             }
             Step(it, timeOf(it, i.times), state)
         }
-        val holdLesson = makeupRequired && StepKind.MAKEUP !in i.done
-        return Plan(steps, if (holdLesson) i.lastLessonId else i.lastLessonId + 1, makeupRequired)
+        return Plan(steps, makeupRequired && StepKind.MAKEUP !in i.done, makeupRequired)
     }
 
     /** A session belongs to the local date it started on, even if it ends after midnight. */

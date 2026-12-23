@@ -11,17 +11,53 @@ object Prompts {
     const val SOS = "sos"
     const val BILAN = "bilan"
     const val RACONTE = "raconte"
+    const val CHECK = "check"
+    const val EXPLAIN = "explain"
 
-    /** [task] is one of the five names above. */
-    fun system(t: Teacher, task: String): String {
+    /** [task] is one of the names above. */
+    fun system(t: Teacher, task: String, grammar: String = ""): String {
         val part = requireNotNull(TASKS[task]) { "unknown Claude task: $task" }
         return buildString {
             append(LEARNER)
             append("\n\n# Teacher file\n\n").append(TEACHER_FILE).append("\n\n").append(TeacherJson.write(t))
             append("\n\n# Rules of the teacher file\n\n").append(t.rulesAr).append("\n\n").append(RULES_MEANING)
+            if (grammar.isNotBlank()) append("\n\n# Grammar he has been taught\n\n").append(grammar.trim())
             append("\n\n# Always\n\n").append(ALWAYS)
             append("\n\n# Task\n\n").append(part)
         }
+    }
+
+    /**
+     * What he has been taught and what he has not: Claude writes for him within the first, and names a lesson by
+     * its number when it explains a sentence. [lessons] in the order they are taught.
+     */
+    fun grammar(lessons: List<Lesson>, taught: Set<Int>, today: Int): String {
+        fun list(l: List<Lesson>) = l.joinToString("\n") { "- lesson ${it.id}: ${it.ruleFr}" }
+        val known = lessons.filter { it.id in taught && it.id != today }
+        val now = lessons.firstOrNull { it.id == today }
+        val later = lessons.filter { it.id !in taught && it.id != today }
+        return buildString {
+            append("He learns French grammar from zero, one rule a day, in this order. ")
+            append("What you write for him to say or to hear is built, as far as the situation allows, on what he has been taught: ")
+            append("short sentences, simple tenses. A structure not taught yet is used only when nothing simpler says it.\n")
+            append("Taught:\n").append(if (known.isEmpty()) "- nothing yet" else list(known))
+            if (now != null) append("\nToday:\n").append(list(listOf(now)))
+            if (later.isNotEmpty()) append("\nNot taught yet:\n").append(list(later))
+        }
+    }
+
+    fun check(targetFr: String, askAr: String, heardFr: String, unclear: List<String>): String = buildString {
+        append("The sentence he was asked to say: ").append(targetFr).append('\n')
+        if (askAr.isNotBlank()) append("What it means, or what he was asked: ").append(askAr.trim()).append('\n')
+        append("What speech recognition heard:\n").append(quote(heardFr))
+        if (unclear.isNotEmpty()) append("\nWords it did not hear clearly: ").append(unclear.joinToString(", "))
+        append("\n\nGive the verdict now.")
+    }
+
+    fun explain(fr: String, ar: String): String = buildString {
+        append("The sentence:\n").append(quote(fr))
+        if (ar.isNotBlank()) append("\nIts meaning as shown to him: ").append(ar.trim())
+        append("\n\nTake it apart now.")
     }
 
     fun monJour(dayAr: String): String =
@@ -93,6 +129,16 @@ What these rules mean for you:
 - Answer with the requested JSON object only: no word before or after it, no markdown, no code fence.
 """.trim()
 
+    /** How a sentence is taken apart: the same colours and roles as the lessons written in advance. */
+    private val PARTS_RULE = """
+- "parts": the pieces of the sentence, in order, covering every word. "fr": the words exactly as they stand in the sentence. One piece is one word, or words that mean something only together (avoir besoin de, en train de, s'il vous plaît, a été envoyé, chef de chantier, avant vendredi); an article goes with its noun unless the article is the point.
+- "role": exactly one of "who" (who acts, pronouns before the verb included: je, me, vous, le chauffeur), "verb" (verbs, auxiliaries, infinitives), "small" (articles, prepositions, possessives: le, de, du, à, mon), "thing" (nouns and adjectives), "time" (time and place), "key" (negation, question words, si, que, mais, et, sans).
+- "ar" of a piece: what it means in this sentence, in one to four Arabic words, never a grammar term. The second half of a negation (pas) is "(تتمّة النفي)".
+- "tense": "present", "past", "future" (aller + infinitif or future), "order" (imperative), "polite" (conditional), or "none".
+- "lessons": the numbers of at most 3 lessons, from the list above, whose rule this sentence shows, the most telling first; [] when none does.
+- "note": when something in the sentence would puzzle him and no lesson covers it, one short sentence of simple formal Arabic about it; otherwise "".
+""".trim()
+
     private val MON_JOUR_TASK = """
 Mon jour (morning). He says in Arabic what his day holds; the user message gives his words (from speech recognition or typing, maybe dialect or loose).
 - Give 3 to 5 French phrases he will need today in those situations, the most useful first, at most two per situation.
@@ -100,7 +146,30 @@ Mon jour (morning). He says in Arabic what his day holds; the user message gives
 - At his level. Where it fits naturally, use the correct form of his recurring errors (a verb in every sentence, avoir besoin de, the pronoun before the verb, the passé composé).
 - "ar": the meaning of the phrase in short formal Arabic.
 - If his words do not say what his day holds, give 3 phrases for an ordinary site day (morning briefing with the team, a call with the mission de contrôle, a request to the design office).
-Answer with exactly this JSON shape: {"phrases":[{"fr":"…","ar":"…"}]}
+- Take each phrase apart too, in "tense", "lessons", "note" and "parts":
+${PARTS_RULE}
+Answer with exactly this JSON shape: {"phrases":[{"fr":"…","ar":"…","tense":"…","lessons":[1],"note":"…","parts":[{"fr":"…","role":"…","ar":"…"}]}]}
+""".trim()
+
+    private val CHECK_TASK = """
+Verdict on one try. He was asked to say one French sentence aloud (from a lesson, or to repeat it after hearing it); the user message gives that sentence and what speech recognition heard. He reads your verdict at once, before the next try.
+- "verdict": exactly one of
+  - "ok": what he said is right and says the same thing. Small differences that change nothing are "ok": contractions, "8 h" or "8 heures", a number in figures or letters, an added "euh", "s'il vous plaît" or a hesitation, a synonym just as good.
+  - "other": correct French, but not what was asked: a different word, number, person, tense or meaning (le plan for les plans, je vous ai envoyé for je vous envoie).
+  - "error": a mistake you are certain of: a missing verb, a wrong form, a wrong order, a fixed expression broken (les profils longs for les profils en long), a word that does not exist in this use.
+  - "check": you cannot tell whether he said it or the recognition heard it wrong, or you are not sure that it is a mistake. A word listed as not heard clearly points to this.
+- When there is both a mistake and a difference, judge the mistake.
+- "better": for "other" and "error", what he should have said, close to his own words; for "check", the likely form, or "". "" for "ok".
+- "why": for all but "ok", one short sentence of simple formal Arabic that says what differs and why it matters. Speak to him directly and kindly, as a teacher to a beginner; name the French words concerned. "" for "ok".
+- He spoke, he did not write: ignore spelling, capitals, punctuation and endings that sound the same (terminé / terminer).
+Answer with exactly this JSON shape: {"verdict":"…","better":"…","why":"…"}
+""".trim()
+
+    private val EXPLAIN_TASK = """
+Why is it built like this? He touched a French sentence he does not understand the build of. Take it apart for him as for a child: every piece, what it does, what it means here.
+${PARTS_RULE}
+- "ar": the meaning of the whole sentence in short formal Arabic.
+Answer with exactly this JSON shape: {"ar":"…","tense":"…","lessons":[1],"note":"…","parts":[{"fr":"…","role":"…","ar":"…"}]}
 """.trim()
 
     private val TALK_TASK = """
@@ -157,5 +226,7 @@ Answer with exactly this JSON shape: {"better":"…","points":[{"said":"…","be
         SOS to SOS_TASK,
         BILAN to BILAN_TASK,
         RACONTE to RACONTE_TASK,
+        CHECK to CHECK_TASK,
+        EXPLAIN to EXPLAIN_TASK,
     )
 }

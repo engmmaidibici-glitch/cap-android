@@ -1,6 +1,7 @@
 package ci.aidibi.cap
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -35,6 +36,7 @@ class RaconteActivity : PracticeActivity() {
 
     private var jobs = 0
     private var running: Job? = null
+    private var runningSince = 0L
     private var failed: Job? = null
 
     private lateinit var scroll: ScrollView
@@ -74,7 +76,7 @@ class RaconteActivity : PracticeActivity() {
             examiner = TalkModel.scenarioFor(day, TalkMode.SUNDAY_TEST, 0, all, null)
         }
         longest = b?.getDouble(LONGEST) ?: 0.0
-        sessionId = b?.getLong(SESSION, 0L) ?: 0L
+        sessionId = b?.getLong(SESSION, 0L)?.takeIf { it != 0L } ?: if (test) 0L else Reviews.storySession(db, day) ?: 0L
         doneToday = step().name in db.day(day).doneSteps
         build()
         if (test && b == null) scroll.post { if (alive) speak(examiner.openingFr) }
@@ -116,14 +118,12 @@ class RaconteActivity : PracticeActivity() {
             stopTapRecording()
             return false
         }
-        if (running == null) return true
+        if (running == null || stuck(runningSince, deep = running is Job.Better)) return true
         notice(Txt.WAIT_WORK, pal.orangeInk)
         return false
     }
 
     private fun testFile() = "tests/$day.wav"
-
-    private fun teacher(): Teacher = db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT
 
     // the screen
 
@@ -156,6 +156,7 @@ class RaconteActivity : PracticeActivity() {
         }
         val (heard, better) = db.raconteFor(day) ?: return
         if (better.isNotBlank()) {
+            if (heard.isNotBlank()) result.addView(heardBubble(Heard(heard.trim(), emptyList(), "fr")), lp(MATCH, WRAP))
             showBetter(better.trim(), if (sessionId != 0L) db.points(sessionId) else emptyList())
         } else if (heard.isNotBlank()) {
             // R58: Claude never answered for the story told: it can be asked again.
@@ -223,10 +224,7 @@ class RaconteActivity : PracticeActivity() {
         val col = column()
         val c = card(pal, pal.card, 18, 12)
         c.addView(label(examiner.roleAr, 12f, pal.quiet, 700), lp(MATCH, WRAP))
-        c.addView(fr(examiner.openingFr, 15f, pal.ink, 500).apply {
-            setLineHeight(sp(22f))
-            textAlignment = View.TEXT_ALIGNMENT_TEXT_START
-        }, lp(MATCH, WRAP, t = dp(8)))
+        c.addView(sentence(examiner.openingFr, 15f, 500, line = 22f, left = true), lp(MATCH, WRAP, t = dp(8)))
         val buttons = row()
         buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(examiner.openingFr, from = it) } }, lp(WRAP, WRAP))
         buttons.addView(mini(slowText()).apply { setOnClickListener { speak(examiner.openingFr, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(6)))
@@ -270,6 +268,8 @@ class RaconteActivity : PracticeActivity() {
     }
 
     private fun recLook(on: Boolean) {
+        // The clock stays where he stopped it; the speech without its silences only counts (completion, words a minute).
+        if (!on) lastSec = recordedSeconds
         rec.text = if (on) Txt.STOP_REC else Txt.START_REC
         val ink = if (on) 0xFFFFFFFF.toInt() else pal.onAccent
         rec.setTextColor(ink)
@@ -303,8 +303,6 @@ class RaconteActivity : PracticeActivity() {
         }
         val trimmed = Wav.trim(pcm)
         val sec = Wav.seconds(trimmed)
-        lastSec = sec.toInt()
-        timer.text = timerText()
         val job = Job.Listen(pcm, Math.round(sec).toInt(), Wav.pauses(pcm))
         if (test) testRecorded(job, trimmed, sec) else storyRecorded(job, sec)
     }
@@ -377,17 +375,18 @@ class RaconteActivity : PracticeActivity() {
         if (work.isShutdown) return
         val token = ++jobs
         running = job
+        runningSince = SystemClock.elapsedRealtime()
         failed = null
         waiting(job)
         refresh()
         val g = gemini
-        val claude = Claude(Prefs.claudeKey(this), teacher())
+        val claude = Brain.of(this, db, bundle, day)
         work.execute {
             var answer: Any? = null
             var error: Exception? = null
             try {
                 answer = when (job) {
-                    is Job.Listen -> (g ?: throw ApiError(Txt.GEMINI_BAD_KEY)).listen(Wav.wrap(job.pcm))
+                    is Job.Listen -> (g ?: throw ApiError(Txt.GEMINI_BAD_KEY)).listen(Wav.wrap(job.pcm)).also { if (!test) keepHeard(it) }
                     is Job.Better -> claude.raconte(job.heardFr)
                 }
             } catch (e: Exception) {
@@ -457,6 +456,20 @@ class RaconteActivity : PracticeActivity() {
         }
     }
 
+    /** The story as it was heard, kept at once, off the main thread: he may have left meanwhile (R58). */
+    private fun keepHeard(h: Heard) {
+        val text = h.text.trim()
+        if (text.isEmpty()) return
+        val own = Db(applicationContext)
+        try {
+            if (own.raconteFor(day)?.second.isNullOrBlank()) own.saveRaconte(day, text, "")
+        } catch (e: Exception) {
+            // a full disk must not hide what was heard
+        } finally {
+            own.close()
+        }
+    }
+
     private fun heard(job: Job.Listen, h: Heard) {
         val text = h.text.trim()
         val french = h.lang == "fr"
@@ -492,10 +505,7 @@ class RaconteActivity : PracticeActivity() {
 
     /** Saved for tomorrow's Mon jour; the points shown, the doubts kept for the weekly «للتحقق». */
     private fun better(job: Job.Better, r: Raconte) {
-        if (sessionId == 0L) sessionId = db.newSession(Db.KIND_RACONTE, null, day)
-        for (p in r.points) db.addPoint(sessionId, p.saidFr, p.betterFr, p.whyAr, false)
-        for (u in r.unsure) db.addPoint(sessionId, u, "", "", true)
-        db.saveRaconte(day, job.heardFr, r.betterFr)
+        sessionId = Reviews.keepStory(db, day, sessionId, job.heardFr, r)
         sundaySync() // the story and its points are saved: now they can go out (R58)
         showBetter(r.betterFr, r.points)
         toBottom()
@@ -504,10 +514,8 @@ class RaconteActivity : PracticeActivity() {
     private fun showBetter(better: String, points: List<Point>) {
         val c = card(pal, pal.greenSoft, 16, 14)
         c.addView(label(Txt.BETTER_VERSION, 13f, pal.green, 700), lp(MATCH, WRAP))
-        c.addView(fr(better, 15f, pal.ink, 500).apply {
-            setLineHeight(sp(22f))
-            textAlignment = View.TEXT_ALIGNMENT_TEXT_START
-        }, lp(MATCH, WRAP, t = dp(8)))
+        c.addView(sentence(better, 15f, 500, line = 23f, left = true), lp(MATCH, WRAP, t = dp(8)))
+        c.addView(touchHint(), lp(MATCH, WRAP, t = dp(6)))
         val buttons = row()
         buttons.addView(mini(Txt.LISTEN, R.drawable.ic_speaker).apply { setOnClickListener { speak(better, from = it) } }, lp(WRAP, WRAP))
         buttons.addView(mini(slowText()).apply { setOnClickListener { speak(better, 0.7f, from = it) } }, lp(WRAP, WRAP, l = dp(6)))

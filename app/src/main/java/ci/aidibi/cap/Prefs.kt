@@ -133,6 +133,11 @@ object Prefs {
         sp(ctx).edit().putString("passed_date", date.toString()).putString("passed_steps", steps.joinToString(",") { it.name }).apply()
     }
 
+    /** The last choices of «قبل النوم». */
+    fun nightPick(ctx: Context): NightPick = NightPick.values().firstOrNull { it.name == str(ctx, "night_pick") } ?: NightPick.TODAY
+    fun nightMinutes(ctx: Context): Int = sp(ctx).getInt("night_minutes", 30).let { if (it in NightPlan.MINUTES) it else 30 }
+    fun setNight(ctx: Context, pick: NightPick, minutes: Int) { sp(ctx).edit().putString("night_pick", pick.name).putInt("night_minutes", minutes).apply() }
+
     /** The day the app was first opened, saved then; a missed day can only come after it. */
     fun firstDay(ctx: Context): LocalDate {
         val saved = try { LocalDate.parse(str(ctx, "first_day")) } catch (e: Exception) { null }

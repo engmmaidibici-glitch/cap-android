@@ -187,28 +187,28 @@ class Gemini(
 
     /**
      * French speech for [fr]: the samples and their rate. Short timeouts unless [patient] (a fetch in the
-     * background, which nobody waits for).
+     * background, which nobody waits for). [style] is how to say it.
      */
-    fun speak(fr: String, patient: Boolean = false): Pair<ShortArray, Int> {
+    fun speak(fr: String, patient: Boolean = false, style: String = PLAIN): Pair<ShortArray, Int> {
         val h = if (patient) http else quickHttp
         val resp = withModel(h, { ttsModel }, { ttsModel = null }) { model ->
-            val first = generate(h, model, speechBody(fr))
+            val first = generate(h, model, speechBody(fr, style))
             // Older TTS models refuse the new shape.
-            if (first.code == 400) generate(h, model, legacySpeechBody(fr)) else first
+            if (first.code == 400) generate(h, model, legacySpeechBody(fr, style)) else first
         }
         if (resp.code != 200) throw GeminiParse.error(resp.code, resp.body)
         return GeminiParse.speech(resp.body)
     }
 
-    private fun speechBody(fr: String): String {
+    private fun speechBody(fr: String, style: String): String {
         val part = JSONObject()
             .put("text", fr)
-            .put("speech_metadata", JSONObject().put("style", "clear, natural pace, standard French"))
+            .put("speech_metadata", JSONObject().put("style", style))
         return request(JSONArray().put(part), audioConfig(JSONObject().put("voice", voice)))
     }
 
-    private fun legacySpeechBody(fr: String): String {
-        val part = JSONObject().put("text", "Say clearly, at a natural pace: $fr")
+    private fun legacySpeechBody(fr: String, style: String): String {
+        val part = JSONObject().put("text", (if (style == PLAIN) "Say clearly, at a natural pace: " else "Read aloud, $style:\n") + fr)
         val prebuilt = JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice))
         return request(JSONArray().put(part), audioConfig(prebuilt))
     }
@@ -255,6 +255,7 @@ class Gemini(
         /** R52: a voice he waits for gets 5 s to connect and 8 s to answer. */
         const val QUICK_CONNECT_MS = 5_000
         const val QUICK_READ_MS = 8_000
+        const val PLAIN = "clear, natural pace, standard French"
         const val BASE = "https://generativelanguage.googleapis.com/v1beta/"
         const val LISTEN_PROMPT = "Transcribe exactly what was said, without correcting it. " +
             "Mark words whose pronunciation was unclear. " +
