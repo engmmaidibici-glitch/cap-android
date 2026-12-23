@@ -1,0 +1,50 @@
+INFO         |   androidboot.opengles.version=196608
+INFO         |   androidboot.qemu=1
+INFO         |   androidboot.qemu.adb.pubkey=QAAAAJ9tANOhkdzm7uCk3T/6SSncF2ftpFPWghTVi2mTJv+WPI/zWAmm2uuk62oDySeHkyxmHjXz8WZjZNXNdu+1RUYQfmhiX6+ma+djXb/Y0BvoeuMuaTe9FGGP/DBxpCTZvmiTfOBSKrGgoSU3hgxHJ8p+m7dEqcqj3pIJ/RfqZYUqjNBX8q+FTm+gHr6ixr4b5ZNzkI/iKFGOSTF85ahN9oyveHPmR1nAQHtJkc0ZliNLAoucEkb6OmfXsWD/5kgvqMdsEkN4vCJj2DrAQtPpg0ZYmTQk13yW3hGxkfZ0ePKy/Cmwip3YNMv7U1R1kRDwNI/k1vdxvnAIAocrpWa7MPyqYyjFRiIK7C+NAEuHKmcvIGF9NuJ2zl/O3IdtvA5QP2lhyO9Bq53yJZ0vfTcNRZlBk5aMyWd3X5MoSJMP798CfEhCtOD5JKmAIfA15VtvY1CvpWOXjn5XEhN1eyqlWBg5/J2riFvFmlKovNj9QbL9+PKzHJ6JBx8Wamv6Q/8wQKb2pJLySvpLNkKYgeELIMY1spoOslx5lhh35gxbReGkzrbyBnGguilMGzKEOu+aAEvicQH5pLlSUrkdVAvre9kYEpOnTsaszvuMCNCVr5PFTgyG4e64ybKcenI876R27zinZie3jbf2GgGnf829D3qqQp5PM9WAlJawoXkrNrQEV/UoSQEAAQA= runner@unknown
+INFO         |   androidboot.qemu.avd_name=look
+INFO         |   androidboot.qemu.camera_hq_edge_processing=0
+INFO         |   androidboot.qemu.camera_protocol_ver=1
+INFO         |   androidboot.qemu.cpuvulkan.version=4206592
+INFO         |   androidboot.qemu.gltransport.drawFlushInterval=800
+INFO         |   androidboot.qemu.gltransport.name=pipe
+INFO         |   androidboot.qemu.hwcodec.avcdec=2
+INFO         |   androidboot.qemu.hwcodec.hevcdec=2
+INFO         |   androidboot.qemu.hwcodec.vpxdec=2
+INFO         |   androidboot.qemu.settings.system.screen_off_timeout=2147483647
+INFO         |   androidboot.qemu.skin=1080x2400
+INFO         |   androidboot.qemu.virtiowifi=1
+INFO         |   androidboot.qemu.vsync=60
+INFO         |   androidboot.serialno=EMULATOR37X3X10X0
+INFO         |   androidboot.vbmeta.digest=451e57ed688ff746d2c636d52169ade253e2bc5bb30a5c3ff23679ca15d3bcd3
+INFO         |   androidboot.vbmeta.hash_alg=sha256
+INFO         |   androidboot.vbmeta.size=6656
+INFO         |   androidboot.veritymode=enforcing
+WARNING: cannnot unmap ptr 0x7f17f8a01000 as it is in the protected range from 0x7f1738a00000 to 0x7f17f8c00000
+INFO         | Monitoring duration of emulator setup.
+WARNING      | The emulator now requires a signed jwt token for gRPC access! Use the -grpc flag if you really want an open unprotected grpc port
+INFO         | Using security allow list from: /usr/local/lib/android/sdk/emulator/lib/emulator_access.json
+INFO         | The active JSON Web Key Sets can be found here: /run/user/1001/avd/running/2924/jwks/ab4e1a69-62e6-405a-a355-59b0baa65bdc/active.jwk
+INFO         | Scanning /run/user/1001/avd/running/2924/jwks/ab4e1a69-62e6-405a-a355-59b0baa65bdc for jwk keys.
+INFO         | Started GRPC server at 127.0.0.1:8554, security: Local, auth: +token
+INFO         | Advertising in: /run/user/1001/avd/running/pid_2924.ini
+INFO         | Activated packet streamer for bluetooth emulation
+INFO         | Successfully initialized netsim WiFi
+INFO         | Setting display: 0 configuration to: 1080x2400, dpi: 420x420 
+INFO         | setDisplayActiveConfig: id:0, 1080x2400
+INFO         | emulatorSetupEnvironment: Environment scene is not required
+USER_INFO    | Emulator is performing a full startup. This may take upto two minutes, or more.
+WARNING      | Failed to process .ini file /home/runner/.android/emu-update-last-check.ini for reading.
+WARNING      | Failed to process .ini file /home/runner/.android/emu-update-last-check.ini for reading.
+INFO         | Boot completed in 38112 ms
+INFO         | Increasing screen off timeout, logcat buffer size to 2M.
+WARNING      | adb command '/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell cmd overlay enable-exclusive --user current --category com.android.internal.emulation.pixel_6 ' failed: 'adb: device 'emulator-5554' not found'
+WARNING      | adb command '/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell cmd overlay enable-exclusive --user 0 --category com.android.internal.emulation.pixel_6 ' failed: 'adb: device 'emulator-5554' not found'
+WARNING      | adb command '/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell cmd overlay enable-exclusive --user current --category com.android.internal.emulation.pixel_6 ' failed: 'adb: device 'emulator-5554' not found'
+WARNING      | adb command '/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell cmd overlay enable-exclusive --user 0 --category com.android.internal.emulation.pixel_6 ' failed: 'adb: device 'emulator-5554' not found'
+WARNING      | adb command '/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell cmd overlay enable-exclusive --user current --category com.android.internal.emulation.pixel_6 ' failed: 'adb: device 'emulator-5554' not found'
+WARNING      | adb command '/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell cmd overlay enable-exclusive --user 0 --category com.android.internal.emulation.pixel_6 ' failed: 'adb: device 'emulator-5554' not found'
+WARNING      | adb command '/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell cmd overlay enable-exclusive --user current --category com.android.systemui.emulation.pixel_6 ' failed: 'adb: device 'emulator-5554' not found'
+WARNING      | adb command '/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell cmd overlay enable-exclusive --user 0 --category com.android.systemui.emulation.pixel_6 ' failed: 'adb: device 'emulator-5554' not found'
+WARNING      | adb command '/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell cmd overlay enable-exclusive --user current --category com.android.systemui.emulation.pixel_6 ' failed: 'adb: device 'emulator-5554' not found'
+WARNING      | adb command '/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell cmd overlay enable-exclusive --user 0 --category com.android.systemui.emulation.pixel_6 ' failed: 'adb: device 'emulator-5554' not found'
+WARNING      | adb command '/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell cmd overlay enable-exclusive --user current --category com.android.systemui.emulation.pixel_6 ' failed: 'adb: device offline'

@@ -1,0 +1,122 @@
+date Tue Dec 22 22:50:00 GMT 2026
+== old
+Performing Streamed Install
+Success
+
+Stopping: ci.aidibi.cap
+Starting: Intent { cmp=ci.aidibi.cap/.MainActivity }
+schema (5,)
+scenarios used: [('laboratoire-essais',)]
+Stopping: ci.aidibi.cap
+Starting: Intent { cmp=ci.aidibi.cap/.MainActivity }
+== update
+date Wed Dec 23 08:30:00 GMT 2026
+Performing Streamed Install
+Success
+
+Stopping: ci.aidibi.cap
+Starting: Intent { cmp=ci.aidibi.cap/.MainActivity }
+    RTC_WAKEUP #22: Alarm{e5b660c type 0 origWhen 1798030800000 whenElapsed 16270458 ci.aidibi.cap}
+      tag=*walarm*:ci.aidibi.cap.SLOT
+      type=RTC_WAKEUP origWhen=2026-12-23 13:00:00.000 window=0 exactAllowReason=policy_permission repeatInterval=0 count=0 flags=0x5
+      policyWhenElapsed: requester=+4h29m33s638ms app_standby=-19s32ms device_idle=-- battery_saver=-19s32ms tare=-19s32ms
+      whenElapsed=+4h29m33s638ms maxWhenElapsed=+4h29m33s638ms
+      operation=PendingIntent{f4a4b55: PendingIntentRecord{e54296a ci.aidibi.cap broadcastIntent}}
+      idle-options=Bundle[{android.pendingIntent.backgroundActivityAllowed=false, android:broadcast.temporaryAppAllowlistReasonCode=302, android:broadcast.temporaryAppAllowlistDuration=10000, android:broadcast.temporaryAppAllowlistReason=, android:broadcast.temporaryAppAllowlistType=0, android:broadcast.flags=8}]
+
+== check
+schema (6,)
+days 1 [('2026-12-22', 2400, 300, 420, 12, 'LESSON,MON_JOUR,LISTEN,TALK,RACONTE,REVIEW,MISSION', 1, 0, 1)]
+cards 10 [('l1-01', 1, '2026-12-23'), ('l1-02', 2, '2026-12-25'), ('l1-03', 1, '2026-12-23')]
+extra_chunks 2 [('mj-2026-12-22-0', 'Demain, on commence le remblai au PK 12.', 'غداً نبدأ الردم عند الكيلومتر 12.', 'TALK', None), ('mj-2026-12-22-1', 'Les essais de compactage sont conformes.', 'اختبارات الدمك مطابقة.', 'TALK', None)]
+sessions 1 [(1, '2026-12-22', 'TALK', 'laboratoire-essais', 1, None, 610, -1)]
+turns 4 [(1, 1, 0, 'Bonjour, vous avez les résultats des essais ?', 'صباح الخير، هل لديك نتائج الاختبارات؟', None, ''), (2, 1, 1, 'Oui, le compactage est bon, on fait chaque 20 mètres', '', None, 'chaque'), (3, 1, 0, 'Très bien. Et la teneur en eau ?', 'جيد جداً. ونسبة الرطوبة؟', None, '')]
+raconte 1 [('2026-12-22', "Aujourd'hui je visite le chantier avec le chef et on a fait les essais.", '')]
+tries 0 []
+bad_answers 0 []
+listen_day 0 []
+== lesson
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.LessonActivity (has extras) }
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.LessonActivity (has extras) }
+== words
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.LessonActivity (has extras) }
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.ListenActivity }
+== lists
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.LessonsActivity }
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.DayActivity (has extras) }
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.MonJourActivity }
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.ListenActivity }
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.ReviewActivity }
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.SettingsActivity }
+== tabs
+Stopping: ci.aidibi.cap
+Starting: Intent { cmp=ci.aidibi.cap/.MainActivity }
+== judged
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.DayActivity (has extras) }
+== night
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.NightActivity }
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.NightActivity }
+    isForeground=true foregroundId=20 types=00000002 foregroundNoti=Notification(channel=night shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x62 color=0xff2452d6 category=transport actions=1 vis=PRIVATE)
+
+0
+
+screen   mWakefulness=Asleep
+
+Wake Locks: size=2
+  PARTIAL_WAKE_LOCK              'AudioMix' ACQ=-47s483ms (uid=1041 ws=WorkSource{10192})
+  PARTIAL_WAKE_LOCK              'android.media.MediaPlayer' ON_AFTER_RELEASE ACQ=-47s982ms (uid=10192 pid=7996)
+
+Suspend Blockers: size=5
+  PowerManagerService.Booting: ref count=0 []
+  PowerManagerService.WakeLocks: ref count=1 [unknown: (12-23 01:59:29.351)]
+  PowerManagerService.Display: ref count=0 []
+  PowerManagerService.Broadcasts: ref count=0 []
+  PowerManagerService.WirelessChargerDetector: ref count=0 []
+
+Display Power: com.android.server.power.PowerManagerService$1@ad40dfe
+
+
+players   AudioPlaybackConfiguration piid:127 deviceId:2 type:android.media.MediaPlayer u/pid:10192/7996 state:started attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_SPEECH flags=0x800 tags= bundle=null sessionId:145 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x1, sampleRate=24000}
+
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.NightActivity }
+left over 0
+
+== evening
+Stopping: ci.aidibi.cap
+Starting: Intent { cmp=ci.aidibi.cap/.MainActivity }
+date Wed Dec 23 12:59:40 GMT 2026
+noon Wed Dec 23 13:00:26 GMT 2026
+                 android.title=String (وقت الاستماع)
+                android.text=String (الاستماع والترديد: 7 دقائق.)
+                android.bigText=String (الاستماع والترديد: 7 دقائق.)
+                android.title=String (Serial console enabled)
+                android.text=String (Performance is impacted. To disable, check bootloader.)
+                android.title=String (Configure AT Translated Set 2 keyboard)
+                android.text=String (Tap to select language and layout)
+
+date Wed Dec 23 20:29:40 GMT 2026
+evening Wed Dec 23 20:30:26 GMT 2026
+                 android.title=String (الاستماع ما زال مفتوحاً)
+                android.text=String (الاستماع والترديد: 7 دقائق. يبقى هذا التذكير ظاهراً حتى تنهي الجلسة.)
+                android.bigText=String (الاستماع والترديد: 7 دقائق. يبقى هذا التذكير ظاهراً حتى تنهي الجلسة.)
+                android.title=String (Serial console enabled)
+                android.text=String (Performance is impacted. To disable, check bootloader.)
+                android.title=String (Configure AT Translated Set 2 keyboard)
+                android.text=String (Tap to select language and layout)
+
+== dark
+Starting: Intent { flg=0x10008000 cmp=ci.aidibi.cap/.LessonActivity (has extras) }
+Stopping: ci.aidibi.cap
+Starting: Intent { cmp=ci.aidibi.cap/.MainActivity }
+== end
+schema (6,)
+days 2 [('2026-12-22', 2400, 300, 420, 12, 'LESSON,MON_JOUR,LISTEN,TALK,RACONTE,REVIEW,MISSION', 1, 0, 1), ('2026-12-23', 915, 0, 0, 0, 'LESSON,MON_JOUR,TALK,RACONTE,REVIEW', 101, 0, 0)]
+cards 11 [('l1-01', 1, '2026-12-23'), ('l1-02', 2, '2026-12-25'), ('l1-03', 1, '2026-12-23')]
+extra_chunks 3 [('mj-2026-12-22-0', 'Demain, on commence le remblai au PK 12.', 'غداً نبدأ الردم عند الكيلومتر 12.', 'TALK', None), ('mj-2026-12-22-1', 'Les essais de compactage sont conformes.', 'اختبارات الدمك مطابقة.', 'TALK', None), ('w-du', 'du', 'إلى الـ (de + le)', 'TALK', None)]
+sessions 1 [(1, '2026-12-22', 'TALK', 'laboratoire-essais', 1, None, 610, -1)]
+turns 4 [(1, 1, 0, 'Bonjour, vous avez les résultats des essais ?', 'صباح الخير، هل لديك نتائج الاختبارات؟', None, ''), (2, 1, 1, 'Oui, le compactage est bon, on fait chaque 20 mètres', '', None, 'chaque'), (3, 1, 0, 'Très bien. Et la teneur en eau ?', 'جيد جداً. ونسبة الرطوبة؟', None, '')]
+raconte 1 [('2026-12-22', "Aujourd'hui je visite le chantier avec le chef et on a fait les essais.", '')]
+tries 3 [(1, '2026-12-23', 1, 'lesson', 101, 'Je travaille ici.', 'Je travaille ici', 'ok', '', ''), (2, '2026-12-23', 1, 'monjour', 0, 'Je vous envoie les profils en long.', 'Je vous ai envoyé les profils longs', 'error', 'Je vous envoie les profils en long.', 'قلتَ «أرسلتُ لكم» والمطلوب «أرسل لكم». والمصطلح الثابت هو profil en long.'), (3, '2026-12-23', 1, 'monjour', 0, "Les ouvrages d'art sont finis.", 'Les ouvrages de Man sont finis', 'check', '', 'قد يكون الهاتف سمع كلمة مكان أخرى.')]
+bad_answers 0 []
+listen_day 1 [('2026-12-23', 101, 'l101-08,l101-05,l101-06,l101-07,l101-03,l101-09,l101-04,l101-02,l101-01,mj-2026-12-22-1,l1-03,mj-2026-12-22-0', '')]
+pictures 49
