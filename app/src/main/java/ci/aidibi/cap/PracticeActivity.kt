@@ -25,7 +25,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.ExecutorService
@@ -217,12 +216,15 @@ abstract class PracticeActivity : Activity() {
         val d = db.day(day)
         db.saveDay(d.copy(practiceSec = d.practiceSec + add, doneSteps = d.doneSteps + step.name, lessonId = lessonId ?: d.lessonId))
         Reminders.stepDone(this)
-        sundaySync()
+        stepSync()
     }
 
-    /** On a Sunday, what was just saved goes out at once: the night's review reads the report (R58). */
-    protected fun sundaySync() {
-        if (day.dayOfWeek == DayOfWeek.SUNDAY) SyncJob.run(this, force = true)
+    /**
+     * What was just saved goes out at once: on a Sunday the night's review reads the report (R58), and on the
+     * other days the week in progress is what the teacher and the midweek check see (R62).
+     */
+    protected fun stepSync() {
+        SyncJob.run(this, force = true)
     }
 
     private fun logs(): List<DayLog> = db.days(minOf(Prefs.firstDay(this), day), day)

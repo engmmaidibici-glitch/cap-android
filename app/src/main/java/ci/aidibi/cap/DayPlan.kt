@@ -152,8 +152,12 @@ object LightDay {
     fun left(days: Set<LocalDate>, today: LocalDate): Int =
         if (today in days) 0 else maxOf(0, PER_WEEK - usedInWeek(days, today))
 
-    /** Whether today may become a light day: not one already, the full goal not met yet, and the week's not used up. */
-    fun canTake(days: Set<LocalDate>, today: LocalDate, goalMet: Boolean): Boolean = !goalMet && left(days, today) > 0
+    /**
+     * Whether today may become a light day: not one already, the full goal not met yet, the week's not used up,
+     * and not a Sunday, whose conversation step is the 3-minute test (R38).
+     */
+    fun canTake(days: Set<LocalDate>, today: LocalDate, goalMet: Boolean): Boolean =
+        today.dayOfWeek != DayOfWeek.SUNDAY && !goalMet && left(days, today) > 0
 
     /** The light days from [from] to [to], oldest first: what the weekly report names. */
     fun between(days: Set<LocalDate>, from: LocalDate, to: LocalDate): List<LocalDate> =

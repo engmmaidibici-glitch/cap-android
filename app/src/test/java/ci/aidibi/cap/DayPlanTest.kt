@@ -293,6 +293,11 @@ class DayPlanTest {
         assertFalse(LightDay.canTake(emptySet(), mon, goalMet = true))
     }
 
+    @Test fun noLightDayOnSundayTheTestDay() {
+        assertFalse(LightDay.canTake(emptySet(), mon.plusDays(6), goalMet = false))
+        assertTrue(LightDay.canTake(emptySet(), mon.plusDays(5), goalMet = false))
+    }
+
     @Test fun theReportNamesTheWeeksLightDaysInOrder() {
         val days = setOf(mon.plusDays(3), mon.minusDays(2), mon)
         assertEquals(listOf(mon, mon.plusDays(3)), LightDay.between(days, mon, mon.plusDays(6)))

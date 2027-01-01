@@ -189,7 +189,7 @@ class DayActivity : PracticeActivity() {
                     val answer = got
                     if (answer != null) {
                         keep(answer)
-                        sundaySync() // the week's report changed
+                        stepSync() // the week's report changed
                         status.visibility = View.GONE
                         render()
                     } else {

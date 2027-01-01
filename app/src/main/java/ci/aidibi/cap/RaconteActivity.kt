@@ -485,7 +485,7 @@ class RaconteActivity : PracticeActivity() {
         // R58: what he said is kept before Claude is asked, unless today already has a better version.
         if (db.raconteFor(day)?.second.isNullOrBlank()) {
             db.saveRaconte(day, text, "")
-            sundaySync()
+            stepSync()
         }
         run(Job.Better(text))
     }
@@ -506,7 +506,7 @@ class RaconteActivity : PracticeActivity() {
     /** Saved for tomorrow's Mon jour; the points shown, the doubts kept for the weekly «للتحقق». */
     private fun better(job: Job.Better, r: Raconte) {
         sessionId = Reviews.keepStory(db, day, sessionId, job.heardFr, r)
-        sundaySync() // the story and its points are saved: now they can go out (R58)
+        stepSync() // the story and its points are saved: now they can go out (R58)
         showBetter(r.betterFr, r.points)
         toBottom()
     }

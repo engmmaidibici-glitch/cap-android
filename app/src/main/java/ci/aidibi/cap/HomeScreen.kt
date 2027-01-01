@@ -11,6 +11,7 @@ import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -156,10 +157,15 @@ class HomeScreen(
         return c
     }
 
+    /** Whether the last [build] showed the red sync card (R61): a sync that works then builds the screen again. */
+    var warnedSync = false
+        private set
+
     /** R61: the weekly teacher cannot see him (no token, or no sync that worked for a week); a touch opens Settings. */
     private fun syncWarning(first: LocalDate): View? {
         val ok = Prefs.lastSyncOk(ctx).takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
         val text = HomeModel.syncWarning(Prefs.githubToken(ctx).isNotBlank(), ok, first, today) ?: return null
+        warnedSync = true
         val c = ctx.card(pal, pal.redSoft).apply {
             isClickable = true
             isFocusable = true
@@ -185,15 +191,18 @@ class HomeScreen(
                 c.addView(ctx.label(Txt.lightLeft(LightDay.left(days, today)), 12f, pal.quiet, 400, 2), lp(MATCH, WRAP, t = dp(4)))
                 c.addView(ctx.pill(Txt.LIGHT_TAKE, pal.accent, pal.onAccent, 14f).apply { setOnClickListener { setLight(true) } }, lp(MATCH, dp(44), t = dp(10)))
             }
-            !goalMet -> return ctx.label(Txt.LIGHT_USED_UP, 12f, pal.quiet, 400, 2)
+            !goalMet && today.dayOfWeek != DayOfWeek.SUNDAY -> return ctx.label(Txt.LIGHT_USED_UP, 12f, pal.quiet, 400, 2)
             else -> return null
         }
         return c
     }
 
+    /** A screen built before midnight only shows the new day: the button of yesterday does nothing to today. */
     private fun setLight(on: Boolean) {
-        Prefs.setLight(ctx, today, on)
-        Reminders.stepDone(ctx) // the reminders and the widget follow the day's new goal
+        if (LocalDate.now() == today) {
+            Prefs.setLight(ctx, today, on)
+            Reminders.stepDone(ctx) // the reminders and the widget follow the day's new goal
+        }
         onChanged()
     }
 

@@ -24,6 +24,8 @@ class MainActivity : Activity() {
     private lateinit var nav: LinearLayout
     private val bundle: ContentBundle by lazy { Content.fromAssets(this) }
     private var tab = 0
+    /** The home last built, to know whether it showed the red sync card (R61). */
+    private var home: HomeScreen? = null
     private var lex = LexState()
     private var voice: Voice? = null
     private val player: Player by lazy { Player(this) } // the recordings on «التقدّم»
@@ -63,8 +65,9 @@ class MainActivity : Activity() {
         }
         render()
         Widget.update(this) // after render, which may have just given today's mission
-        // Here, not in onCreate: the launcher, widget and reminders resume a screen that may be days old.
-        SyncJob.run(this)
+        // Here, not in onCreate: the launcher, widget and reminders resume a screen that may be days old. A red sync
+        // card (R61), drawn before this sync ends, goes away once it works.
+        SyncJob.run(this) { failed -> if (failed == null && tab == 0 && home?.warnedSync == true && !isDestroyed) render() }
         prefetch()
     }
 
@@ -171,7 +174,8 @@ class MainActivity : Activity() {
             return
         }
         val page = when (tab) {
-            0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed, { fr, v -> speak(fr, v) }, ::reopen, explainer, ::open, ::render).build()
+            0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed, { fr, v -> speak(fr, v) }, ::reopen, explainer, ::open, ::render)
+                .also { home = it }.build()
             1 -> TalkTab(this, pal, bundle, ::openTalk).build()
             else -> ProgressScreen(this, pal, db, player) { open(DayActivity.of(this, it)) }.build()
         }

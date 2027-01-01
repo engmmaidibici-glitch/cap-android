@@ -175,7 +175,6 @@ object SyncJob {
             while (true) {
                 val failed = try {
                     sync(app)
-                    Prefs.setLastSyncOk(app, System.currentTimeMillis()) // R61: the home stops warning
                     null
                 } catch (e: ApiError) {
                     e.userMessageAr
@@ -219,6 +218,8 @@ object SyncJob {
                 teacherFailed = e
             }
             upload(ctx, db, sync, repo)
+            // R61: the reports are out, whatever the teacher file did; a forced run without a token never gets here.
+            Prefs.setLastSyncOk(ctx, System.currentTimeMillis())
             teacherFailed?.let { throw it }
         } finally {
             db.close()
