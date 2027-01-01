@@ -63,6 +63,11 @@ object Txt {
     const val STEP_PASSED = "فاتت"
     const val PASS_STEP = "تابع بالخطوة التالية"
     const val START = "ابدأ"
+    /** R63: a speaker that is speaking; a second touch stops it. */
+    const val STOP = "إيقاف"
+    /** R65: above what he said, his mistakes in red, and above the right form, what was missing in green. */
+    const val DIFF_SAID = "قلتَ:"
+    const val DIFF_RIGHT = "الصحيح:"
     const val MISSION_USED = "استعملتُها"
     const val LISTEN_PHRASE = "استمع إلى الجملة"
     const val SETTINGS = "الإعدادات"

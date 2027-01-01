@@ -172,15 +172,19 @@ class Gemini(
 ) {
     private val key = key.trim()
 
-    /** Transcribes a WAV recording exactly as said, never corrected. */
-    fun listen(wav: ByteArray): Heard {
+    /**
+     * Transcribes a WAV recording exactly as said, never corrected. [quick]: with the short timeouts of a voice he
+     * waits for (R52), as when checking how Gemini's own voice read a sentence (R64).
+     */
+    fun listen(wav: ByteArray, quick: Boolean = false): Heard {
+        val h = if (quick) quickHttp else http
         val audio = JSONObject().put("mime_type", "audio/wav").put("data", Base64.getEncoder().encodeToString(wav))
         val parts = JSONArray()
             .put(JSONObject().put("text", LISTEN_PROMPT))
             .put(JSONObject().put("inline_data", audio))
         val config = JSONObject().put("responseMimeType", "application/json").put("temperature", 0)
         val body = request(parts, config)
-        val resp = withModel(http, { flashModel }, { flashModel = null }) { generate(http, it, body) }
+        val resp = withModel(h, { flashModel }, { flashModel = null }) { generate(h, it, body) }
         if (resp.code != 200) throw GeminiParse.error(resp.code, resp.body)
         return GeminiParse.heard(resp.body)
     }

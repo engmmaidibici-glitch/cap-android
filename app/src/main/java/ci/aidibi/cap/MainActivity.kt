@@ -288,13 +288,38 @@ class MainActivity : Activity() {
      * [from], the speaker tapped, shows «…» until the sound starts.
      */
     private fun speak(fr: String, from: View? = null, speed: Float = 1f) {
+        // R63: a second touch on what is speaking, or being fetched, stops it.
+        if (from != null && fr == speakingFr) {
+            voice?.stop()
+            fetching(null)
+            stopped()
+            return
+        }
         val g = gemini ?: Prefs.gemini(this).also { gemini = it }
         val v = voice ?: Voice(this, g).also { voice = it }
+        stopped()
         fetching(from)
-        v.say(fr, speed, started = { fetching(null) }) {
+        speakingFr = fr
+        speakingFrom = from
+        v.say(fr, speed, started = {
             fetching(null)
+            from?.let { stopLook(it, true) }
+        }) {
+            fetching(null)
+            stopped()
             g?.let { Prefs.saveModels(this, it) }
         }
+    }
+
+    /** R63: the French speaking now, or being fetched, and the speaker touched for it. */
+    private var speakingFr: String? = null
+    private var speakingFrom: View? = null
+
+    /** The speaker that was speaking looks like a speaker again. */
+    private fun stopped() {
+        speakingFrom?.let { stopLook(it, false) }
+        speakingFrom = null
+        speakingFr = null
     }
 
     private fun fetching(v: View?) {
@@ -306,6 +331,7 @@ class MainActivity : Activity() {
     /** Stops any sound, keeps the Gemini models found, and lets go of the voice; the next tap builds it again from Prefs. */
     private fun quiet() {
         fetching(null)
+        stopped()
         player.stop()
         gemini?.let { Prefs.saveModels(this, it) }
         voice?.release()

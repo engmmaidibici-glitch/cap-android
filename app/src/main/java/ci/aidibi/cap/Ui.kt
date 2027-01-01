@@ -264,6 +264,24 @@ fun Context.loading(v: View, on: Boolean, ink: Int) {
 }
 
 /**
+ * R63: a speaker that is speaking shows a square in place of its icon and «إيقاف» in place of its words, so that a
+ * second touch is seen to stop it; [on] false puts back the speaker and the words. Anything else is left as it is.
+ */
+fun Context.stopLook(v: View, on: Boolean) {
+    val g = v as? ViewGroup ?: return
+    val kids = (0 until g.childCount).map { g.getChildAt(it) }
+    (kids.firstOrNull { it is ImageView } as? ImageView)?.setImageResource(if (on) R.drawable.ic_stop else R.drawable.ic_speaker)
+    val words = kids.firstOrNull { it is TextView && it.tag != LOADING_TAG } as? TextView ?: return
+    if (on) {
+        if (words.getTag(R.id.words_before_stop) == null) words.setTag(R.id.words_before_stop, words.text)
+        words.text = Txt.STOP
+    } else {
+        (words.getTag(R.id.words_before_stop) as? CharSequence)?.let { words.text = it }
+        words.setTag(R.id.words_before_stop, null)
+    }
+}
+
+/**
  * Arabic text whose French ([LessonText.frenchRuns]) is set in Inter, as in artboard 2's «de + le», and held apart
  * from the line around it by invisible marks (LRI … PDI): «l'» keeps its apostrophe after it, «-er» its hyphen
  * before it, and a French question its «?» at the end.

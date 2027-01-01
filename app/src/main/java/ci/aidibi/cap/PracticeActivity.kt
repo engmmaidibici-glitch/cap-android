@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -14,8 +15,12 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StrikethroughSpan
+import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.MotionEvent
@@ -257,19 +262,40 @@ abstract class PracticeActivity : Activity() {
      */
     protected fun speak(fr: String, speed: Float = 1f, from: View? = null) {
         if (holder != null) return
+        // R63: a second touch on what is speaking, or being fetched, stops it.
+        if (from != null && fr == speakingFr) {
+            quietVoice()
+            return
+        }
         soundEnded() // the sound playing now, if any, stops here
+        stopped()
         fetching(from)
+        speakingFr = fr
+        speakingFrom = from
         voice.say(fr, speed, started = {
             fetching(null)
+            from?.let { stopLook(it, true) }
             if (!playing) {
                 playing = true
                 clock.startAudio(now())
             }
         }) {
             fetching(null)
+            stopped()
             soundEnded()
             gemini?.let { Prefs.saveModels(this, it) }
         }
+    }
+
+    /** R63: the French speaking now, or being fetched, and the speaker touched for it. */
+    private var speakingFr: String? = null
+    private var speakingFrom: View? = null
+
+    /** The speaker that was speaking looks like a speaker again. */
+    private fun stopped() {
+        speakingFrom?.let { stopLook(it, false) }
+        speakingFrom = null
+        speakingFr = null
     }
 
     private fun soundEnded() {
@@ -283,6 +309,7 @@ abstract class PracticeActivity : Activity() {
         voice.stop()
         soundEnded()
         fetching(null)
+        stopped()
     }
 
     private fun fetching(v: View?) {
@@ -479,7 +506,7 @@ abstract class PracticeActivity : Activity() {
         val targetFr = attempt.targetFr
         val now = Tries.atOnce(targetFr, h.text)
         if (now != null) {
-            slot.addView(verdictCard(now), lp(MATCH, WRAP, t = dp(8)))
+            slot.addView(verdictCard(now, h.text, targetFr), lp(MATCH, WRAP, t = dp(8)))
             after()
             return
         }
@@ -507,7 +534,7 @@ abstract class PracticeActivity : Activity() {
                 if (!alive || slot.tag !== token) return@runOnUiThread
                 slot.removeView(line)
                 val got = v
-                if (got != null) slot.addView(verdictCard(got), lp(MATCH, WRAP, t = dp(8)))
+                if (got != null) slot.addView(verdictCard(got, h.text, targetFr), lp(MATCH, WRAP, t = dp(8)))
                 else slot.addView(line.apply { text = Txt.VERDICT_LATER }, lp(MATCH, WRAP, t = dp(8)))
                 after()
             }
@@ -531,8 +558,12 @@ abstract class PracticeActivity : Activity() {
         }
     }
 
-    /** «صحيحة», «صحيحة، لكنها مختلفة عن المطلوب», «فيها خطأ» or «للتحقّق», the form to say, and the reason. */
-    private fun verdictCard(v: Verdict): View {
+    /**
+     * «صحيحة», «صحيحة، لكنها مختلفة عن المطلوب», «فيها خطأ» or «للتحقّق», the form to say, and the reason. R65: when
+     * what he said ([heardFr]) differs from the right form (Claude's, else the one asked for, [targetFr]), the two are
+     * shown word by word: his mistakes in red and struck through, what was missing or replaces them in green.
+     */
+    private fun verdictCard(v: Verdict, heardFr: String = "", targetFr: String = ""): View {
         val (title, ink, soft) = when (v.kind) {
             VerdictKind.OK -> Triple(Txt.VERDICT_OK, pal.green, pal.greenSoft)
             VerdictKind.OTHER -> Triple(Txt.VERDICT_OTHER, pal.orangeInk, pal.orangeSoft)
@@ -545,16 +576,43 @@ abstract class PracticeActivity : Activity() {
         else head.addView(View(this).apply { background = circle(ink) }, lp(dp(9), dp(9), r = dp(8)))
         head.addView(label(title, 14f, ink, 700, 2), lp(0, WRAP, 1f))
         c.addView(head, lp(MATCH, WRAP))
-        if (v.betterFr.isNotBlank()) {
+        val right = v.betterFr.ifBlank { if (v.kind == VerdictKind.OK) "" else targetFr }
+        val diff = if (heardFr.isNotBlank() && right.isNotBlank() && WordDiff.differs(heardFr, right)) WordDiff.of(heardFr, right) else null
+        if (diff != null) {
+            c.addView(label(Txt.DIFF_SAID, 12f, pal.quiet, 600), lp(MATCH, WRAP, t = dp(8)))
+            c.addView(fr(marked(diff.first, pal.red, strike = true), 15f, body, 500).apply { setLineHeight(sp(22f)) }, lp(MATCH, WRAP, t = dp(2)))
+            c.addView(label(Txt.DIFF_RIGHT, 12f, pal.quiet, 600), lp(MATCH, WRAP, t = dp(8)))
+        }
+        if (right.isNotBlank()) {
             val r = row()
-            r.addView(sentence(v.betterFr, 15f, 700), lp(0, WRAP, 1f))
-            r.addView(iconButton(R.drawable.ic_speaker, pal.card, ink, Txt.LISTEN_BETTER, glyph = 18).apply { setOnClickListener { speak(v.betterFr, from = it) } }, lp(dp(44), dp(44), l = dp(10)))
-            c.addView(r, lp(MATCH, WRAP, t = dp(8)))
+            val shown = fr(diff?.let { marked(it.second, pal.green, strike = false) } ?: right, 15f, pal.ink, 700).apply {
+                setLineHeight(sp(15f * 1.45f))
+                explainer.attach(this)
+            }
+            r.addView(shown, lp(0, WRAP, 1f))
+            r.addView(iconButton(R.drawable.ic_speaker, pal.card, ink, Txt.LISTEN_BETTER, glyph = 18).apply { setOnClickListener { speak(right, from = it) } }, lp(dp(44), dp(44), l = dp(10)))
+            c.addView(r, lp(MATCH, WRAP, t = if (diff != null) dp(2) else dp(8)))
         }
         if (v.whyAr.isNotBlank()) c.addView(label(mixed(v.whyAr), 14f, body, 400, 8).apply { setLineHeight(sp(22f)) }, lp(MATCH, WRAP, t = dp(6)))
-        if (v.betterFr.isNotBlank()) c.addView(row().apply { addView(whyButton(v.betterFr), lp(WRAP, WRAP)) }, lp(MATCH, WRAP, t = dp(8)))
+        if (right.isNotBlank()) c.addView(row().apply { addView(whyButton(right), lp(WRAP, WRAP)) }, lp(MATCH, WRAP, t = dp(8)))
         if (v.kind == VerdictKind.CHECK) c.addView(label(Txt.VERDICT_CHECK_NOTE, 12f, pal.quiet, 600, 3), lp(MATCH, WRAP, t = dp(6)))
         return c
+    }
+
+    /** R65: the words of one side of a [WordDiff], those not shared in [ink] and bold, and struck through when [strike]. */
+    private fun marked(words: List<DiffWord>, ink: Int, strike: Boolean): CharSequence {
+        val s = SpannableStringBuilder()
+        for ((n, w) in words.withIndex()) {
+            if (n > 0) s.append(' ')
+            val from = s.length
+            s.append(w.text)
+            if (!w.same) {
+                s.setSpan(ForegroundColorSpan(ink), from, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                s.setSpan(StyleSpan(Typeface.BOLD), from, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (strike) s.setSpan(StrikethroughSpan(), from, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        return s
     }
 
     // French he can touch

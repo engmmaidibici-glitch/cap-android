@@ -14,7 +14,7 @@ android {
         minSdk = 29
         targetSdk = 34
         versionCode = runNumber
-        versionName = "1.2"
+        versionName = "1.3"
     }
 
     // Personal signing key kept in the repo so every new build installs over the previous one.
