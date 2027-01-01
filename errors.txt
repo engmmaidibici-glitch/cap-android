@@ -1,0 +1,23 @@
+34:FamilyBoardTest > aRowFromARealReport FAILED
+35-    java.lang.AssertionError: expected:<BoardRow(id=owner, arrived=true, talkedToday=true, streak=1, weekMinutes=69, lightDays=1, asOf=2027-01-01)> but was:<BoardRow(id=owner, arrived=true, talkedToday=false, streak=0, weekMinutes=69, lightDays=1, asOf=2027-01-01)>
+36-        at org.junit.Assert.fail(Assert.java:89)
+37-        at org.junit.Assert.failNotEquals(Assert.java:835)
+38-        at org.junit.Assert.assertEquals(Assert.java:120)
+39-        at org.junit.Assert.assertEquals(Assert.java:146)
+40-        at ci.aidibi.cap.FamilyBoardTest.aRowFromARealReport(FamilyBoardTest.kt:112)
+--
+44:> Task :app:testReleaseUnitTest FAILED
+45-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798804545287.json
+46-
+47-FAILURE: Build failed with an exception.
+48-
+49:* What went wrong:
+50-Execution failed for task ':app:testReleaseUnitTest'.
+51-> There were failing tests. See the report at: file:///home/runner/work/cap-android/cap-android/app/build/reports/tests/testReleaseUnitTest/index.html
+52-
+53-* Try:
+54-> Run with --scan to get full insights.
+55-
+--
+217:BUILD FAILED in 1m 9s
+218-24 actionable tasks: 24 executed
