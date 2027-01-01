@@ -25,7 +25,7 @@ class TalkTab(
         val week = TalkModel.weekIndex(Prefs.firstDay(ctx), today)
         val page = ctx.column().apply { setPadding(dp(16), dp(20), dp(16), dp(16)) }
         page.addView(ctx.label(Txt.TAB_TALK, 24f, pal.ink, 700), lp(MATCH, WRAP))
-        val sunday = today.dayOfWeek == DayOfWeek.SUNDAY
+        val sunday = today.dayOfWeek == DayOfWeek.SUNDAY && Learner.profile.sundayTest // R66
         // R38: on Sundays the day's conversation is the test; conversations here add practice minutes only.
         page.addView(ctx.label(if (sunday) Txt.TALK_TAB_SUNDAY else Txt.TALK_TAB_HINT, 14f, pal.quiet, 400, 3).apply { setLineHeight(ctx.sp(21f)) }, lp(MATCH, WRAP, t = dp(6)))
         var gap = 16

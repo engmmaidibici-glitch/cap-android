@@ -10,17 +10,19 @@ import android.text.style.AbsoluteSizeSpan
 import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 
 /**
  * The «اليوم» tab, as artboard «1 · الرئيسية»: the date and greeting with Cap on the other side, the blue goal
- * card, then «مسار اليوم» as a timeline whose dots run down the right side. Built again on every resume, since
- * steps are done in other screens.
+ * card, the family board when there is a family (R71), then «مسار اليوم» as a timeline whose dots run down the right
+ * side. Built again on every resume, since steps are done in other screens.
  */
 class HomeScreen(
     private val ctx: Context,
@@ -70,7 +72,8 @@ class HomeScreen(
         keyWarning()?.let { page.addView(it, lp(MATCH, WRAP, t = dp(12))) }
         syncWarning(first)?.let { page.addView(it, lp(MATCH, WRAP, t = dp(12))) }
         page.addView(heroCard(hero), lp(MATCH, WRAP, t = dp(12)))
-        lightCard(plan, lightDays, goalMet = plan.talkDone && practiceMin >= DayPlan.TARGET_MIN)?.let { page.addView(it, lp(MATCH, WRAP, t = dp(10))) }
+        page.addView(familySlot(logs, hero.streak), lp(MATCH, WRAP))
+        lightCard(plan, lightDays, goalMet = plan.talkDone && practiceMin >= Learner.profile.goalMin)?.let { page.addView(it, lp(MATCH, WRAP, t = dp(10))) }
         for (m in Reviews.missing(db, today)) page.addView(missingCard(m), lp(MATCH, WRAP, t = dp(10)))
         page.addView(ctx.label(Txt.TODAY_PLAN, 13f, pal.quiet, 700), lp(MATCH, WRAP, t = dp(12)))
         page.addView(timeline(plan, lesson, lessonNo, missionChunk(lessonNo, today, taught)), lp(MATCH, WRAP, t = dp(12)))
@@ -191,7 +194,7 @@ class HomeScreen(
                 c.addView(ctx.label(Txt.lightLeft(LightDay.left(days, today)), 12f, pal.quiet, 400, 2), lp(MATCH, WRAP, t = dp(4)))
                 c.addView(ctx.pill(Txt.LIGHT_TAKE, pal.accent, pal.onAccent, 14f).apply { setOnClickListener { setLight(true) } }, lp(MATCH, dp(44), t = dp(10)))
             }
-            !goalMet && today.dayOfWeek != DayOfWeek.SUNDAY -> return ctx.label(Txt.LIGHT_USED_UP, 12f, pal.quiet, 400, 2)
+            !goalMet && !(today.dayOfWeek == DayOfWeek.SUNDAY && Learner.profile.sundayTest) -> return ctx.label(Txt.LIGHT_USED_UP, 12f, pal.quiet, 400, 2)
             else -> return null
         }
         return c
@@ -204,6 +207,76 @@ class HomeScreen(
             Reminders.stepDone(ctx) // the reminders and the widget follow the day's new goal
         }
         onChanged()
+    }
+
+    /** R71: fills the family card again; kept here, since [FamilyJob] holds it only weakly. */
+    private var familyFill: (() -> Unit)? = null
+
+    /** R71: the family card's place under the goal card, filled again when a fetch ([FamilyJob]) brings new data. */
+    private fun familySlot(logs: List<DayLog>, streak: Int): View {
+        val slot = FrameLayout(ctx)
+        val fill: () -> Unit = fill@{
+            slot.removeAllViews()
+            val card = familyCard(logs, streak) ?: return@fill
+            slot.addView(card, FrameLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        }
+        familyFill = fill
+        fill()
+        FamilyJob.run(ctx, fill)
+        return slot
+    }
+
+    /**
+     * R71: «العائلة» when the family is more than one: each member's today (a green tick or a grey dot), streak and
+     * minutes this week; no mistake and no conversation. This phone's own line comes from the phone, the others' from
+     * their last report.
+     */
+    private fun familyCard(logs: List<DayLog>, streak: Int): View? {
+        val rows = FamilyBoard.rows(Prefs.familyBoard(ctx), today).ifEmpty { return null }
+        val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val c = ctx.card(pal, pal.card, 14, 14)
+        c.addView(ctx.label(TxtFamily.BOARD, 13f, pal.quiet, 700), lp(MATCH, WRAP))
+        for (r in rows) {
+            val shown = if (r.id != Learner.profile.id) r else r.copy(
+                arrived = true,
+                talkedToday = logs.any { it.date == today && it.talkDone },
+                streak = streak,
+                weekMinutes = logs.filter { it.date >= monday && it.date <= today }.sumOf { it.practiceSec / 60 },
+            )
+            c.addView(boardRow(shown), lp(MATCH, WRAP, t = dp(8)))
+        }
+        return c
+    }
+
+    /** «✓ الأم 🔥 3 · 45 د»: the dot, the role, then the streak and the week's minutes on the other side. */
+    private fun boardRow(r: BoardRow): View {
+        val line = ctx.row().apply { minimumHeight = dp(28) }
+        val dot = LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER
+            contentDescription = if (r.talkedToday) TxtFamily.TALK_DONE else TxtFamily.TALK_NOT_YET
+            if (r.talkedToday) {
+                background = circle(pal.green)
+                addView(ctx.icon(R.drawable.ic_check, pal.onGreen, 12), lp(dp(12), dp(12)))
+            } else {
+                addView(View(ctx).apply { background = circle(pal.muted) }, lp(dp(10), dp(10)))
+            }
+        }
+        line.addView(dot, lp(dp(20), dp(20), r = dp(10)))
+        line.addView(ctx.label(Profiles.find(r.id)?.boardAr ?: r.id, 14f, pal.ink, 600), lp(0, WRAP, 1f))
+        if (!r.arrived) {
+            line.addView(ctx.label(TxtFamily.NOTHING_YET, 12f, pal.quiet, 500), lp(WRAP, WRAP, l = dp(8)))
+            return line
+        }
+        val flame = ctx.row().apply { contentDescription = TxtFamily.streak(r.streak) }
+        flame.addView(ctx.icon(R.drawable.ic_flame, pal.orange, 14), lp(dp(14), dp(14)))
+        flame.addView(ctx.label(r.streak.toString(), 13f, pal.ink, 700), lp(WRAP, WRAP, l = dp(4)))
+        line.addView(flame, lp(WRAP, WRAP, l = dp(8)))
+        line.addView(ctx.label(Txt.minutesShort(r.weekMinutes), 13f, pal.quiet, 600).apply {
+            minWidth = dp(44)
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_END
+            contentDescription = TxtFamily.weekMinutes(r.weekMinutes)
+        }, lp(WRAP, WRAP, l = dp(12)))
+        return line
     }
 
     /** A past day whose review or better version never came: said here until he asks for it. */

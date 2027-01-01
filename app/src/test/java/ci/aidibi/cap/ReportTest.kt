@@ -30,7 +30,7 @@ class ReportTest {
         assertEquals(
             setOf(
                 "week", "asOf", "minutes", "daysMet", "wpm", "pauses", "missions", "corrections", "toCheck", "raconte", "tests",
-                "lessons", "nextLesson", "tries", "talks", "unreadable", "lightDays",
+                "lessons", "nextLesson", "tries", "talks", "unreadable", "lightDays", "talkDays",
             ),
             report().keySet(),
         )

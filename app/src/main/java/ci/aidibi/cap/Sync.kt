@@ -3,12 +3,15 @@ package ci.aidibi.cap
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import org.json.JSONArray
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 import java.security.MessageDigest
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 import java.util.Base64
+import java.util.Locale
 
 /** The bodies of GitHub's contents API and the other pure decisions of the sync. */
 object SyncReq {
@@ -63,6 +66,61 @@ object SyncReq {
             .joinToString("") { "%02x".format(it) }
 
     fun changed(repo: String, report: String, lastHash: String): Boolean = hash(repo, report) != lastHash
+
+    /** R70: the family's learners, in the data repo. */
+    const val FAMILY_PATH = "family.json"
+
+    /**
+     * R70: the learners of `family.json`, `{"members":[{"id":…,"track":…}]}`, the owner always first even when the file
+     * forgets him; a missing or broken file is the owner alone. An entry without an id, or named twice, counts once.
+     */
+    fun family(text: String?): List<FamilyMember> {
+        val out = ArrayList<FamilyMember>()
+        val a = obj(text)?.optJSONArray("members")
+        if (a != null) for (i in 0 until a.length()) {
+            val m = a.optJSONObject(i) ?: continue
+            val id = (m.opt("id") as? String)?.takeIf { it.isNotBlank() } ?: continue
+            if (out.none { it.id == id }) out.add(FamilyMember(id, (m.opt("track") as? String) ?: ""))
+        }
+        val owner = out.firstOrNull { it.id == Profiles.OWNER.id } ?: FamilyMember(Profiles.OWNER.id, trackName(Profiles.OWNER))
+        return listOf(owner) + out.filter { it.id != Profiles.OWNER.id }
+    }
+
+    /** The name a track goes by in `family.json`: "work", "home". */
+    fun trackName(p: Profile): String = p.track.name.lowercase(Locale.ROOT)
+
+    /**
+     * R70: `family.json` with [p] in it on its track (updated when it is there already), and the owner always in it,
+     * first. Every other field, of the file or of an entry, is kept; a file that is not a JSON object starts again.
+     */
+    fun familyWith(text: String?, p: Profile): String {
+        val root = obj(text) ?: JSONObject()
+        val old = root.optJSONArray("members") ?: JSONArray()
+        val entries = (0 until old.length()).map { old.opt(it) }
+        fun idOf(e: Any?): String? = (e as? JSONObject)?.opt("id") as? String
+        val owner = entries.firstOrNull { idOf(it) == Profiles.OWNER.id } as? JSONObject ?: JSONObject().put("id", Profiles.OWNER.id)
+        if (p == Profiles.OWNER || owner.opt("track") !is String) owner.put("track", trackName(Profiles.OWNER))
+        val members = JSONArray().put(owner)
+        var listed = p == Profiles.OWNER
+        for (e in entries) {
+            val id = idOf(e)
+            if (id == Profiles.OWNER.id) continue
+            if (id == p.id) {
+                if (listed) continue // named twice: once is enough
+                (e as JSONObject).put("track", trackName(p))
+                listed = true
+            }
+            members.put(e)
+        }
+        if (!listed) members.put(JSONObject().put("id", p.id).put("track", trackName(p)))
+        return root.put("members", members).toString(2)
+    }
+
+    private fun obj(text: String?): JSONObject? = try {
+        text?.let { JSONObject(it.removePrefix("\uFEFF")) }
+    } catch (e: Exception) {
+        null
+    }
 }
 
 /**
@@ -101,6 +159,30 @@ class Sync(token: String, private val repo: String, private val http: Http = Htt
         if (resp.code == 409 || resp.code == 422) resp = write(path, content, message)
         if (resp.code == 404) throw ApiError(Txt.REPO_MISSING)
         if (resp.code != 200 && resp.code != 201) throw error(resp.code)
+    }
+
+    /**
+     * Read-modify-write of a text file (R70): [change] gets its text, null when there is none, and gives the new one;
+     * the same text writes nothing. A write that lost a race with another phone reads and changes the file again, once.
+     */
+    fun update(path: String, message: String, change: (String?) -> String) {
+        for (attempt in 1..2) {
+            val body = read(path)
+            val old = body?.let {
+                try {
+                    SyncReq.contentOf(it)
+                } catch (e: Exception) {
+                    throw ApiError(Txt.GITHUB_BAD_ANSWER)
+                }
+            }
+            val new = change(old)
+            if (new == old) return
+            val sha = body?.let { SyncReq.shaOf(it) }
+            val resp = http.put(fileUrl(path), headers(), SyncReq.putBody(new.toByteArray(Charsets.UTF_8), message, sha))
+            if (resp.code == 200 || resp.code == 201) return
+            if (resp.code == 404) throw ApiError(Txt.REPO_MISSING)
+            if (attempt == 2 || (resp.code != 409 && resp.code != 422)) throw error(resp.code)
+        }
     }
 
     private fun write(path: String, content: ByteArray, message: String): Resp {
@@ -209,7 +291,7 @@ object SyncJob {
             // A bad teacher file must not keep the report from going out: its failure is told afterwards.
             var teacherFailed: Exception? = null
             try {
-                val text = sync.get("teacher.json")
+                val text = sync.get(Learner.profile.teacherPath) // R70
                 if (text != null) {
                     if (!SyncReq.isObject(text)) throw ApiError(Txt.TEACHER_BAD)
                     db.saveTeacherJson(text.removePrefix("\uFEFF"))
@@ -236,9 +318,63 @@ object SyncJob {
             val report = ReportBuilder.build(db, end, first, bundle, asOf = minOf(end, today), lightDays = light)
             val week = Stats.weekId(end)
             if (!SyncReq.changed(repo, report, Prefs.reportHash(ctx, week))) continue
-            sync.put("reports/$week.json", report.toByteArray(Charsets.UTF_8), "Cap report $week")
+            val path = Learner.profile.reportPath(week) // R70: each learner's reports apart
+            sync.put(path, report.toByteArray(Charsets.UTF_8), "Cap report " + path.removePrefix("reports/").removeSuffix(".json"))
             Prefs.setReportHash(ctx, week, SyncReq.hash(repo, report))
         }
+    }
+}
+
+/**
+ * R71: the family board's data, fetched in the background when the home screen opens, at most once in 10 minutes
+ * ([SyncReq.due]) and only with a token: `family.json`, then this week's and last week's report of each member this
+ * app knows. Only their [FamilyBoard.digest] is kept ([Prefs.familyBoard]). A failure is kept quiet: the board stays as
+ * it was last fetched, and the next home screen after 10 minutes tries again.
+ */
+object FamilyJob {
+    private var running = false
+    /**
+     * The home screen built last: a fetch already running tells it, not the screen that started the fetch. Held
+     * weakly, so that a closed screen is not kept: the caller keeps it.
+     */
+    @Volatile private var changed: WeakReference<() -> Unit>? = null
+
+    /** Starts a fetch and returns at once; [changed], kept by the caller, runs on the main thread when the data changed. */
+    fun run(ctx: Context, changed: () -> Unit) {
+        val app = ctx.applicationContext
+        this.changed = WeakReference(changed)
+        if (Prefs.githubToken(app).isBlank()) return
+        synchronized(this) {
+            val now = System.currentTimeMillis()
+            if (running || !SyncReq.due(now, Prefs.familyFetched(app))) return
+            Prefs.setFamilyFetched(app, now)
+            running = true
+        }
+        Thread {
+            val news = try {
+                fetch(app)
+            } catch (e: Exception) {
+                false
+            }
+            synchronized(this) { running = false }
+            if (news) Handler(Looper.getMainLooper()).post { this.changed?.get()?.invoke() }
+        }.start()
+    }
+
+    private fun fetch(ctx: Context): Boolean {
+        val sync = Sync(Prefs.githubToken(ctx), Prefs.dataRepo(ctx))
+        val members = SyncReq.family(sync.get(SyncReq.FAMILY_PATH))
+        val today = LocalDate.now()
+        val digests = LinkedHashMap<String, String?>()
+        // A family of one has no board: no report is read.
+        if (members.size > 1) for (m in members) {
+            val p = Profiles.find(m.id) ?: continue
+            for (path in FamilyBoard.paths(p, today)) digests[path] = FamilyBoard.digest(sync.get(path))
+        }
+        val cache = FamilyBoard.cache(members, digests)
+        if (cache == Prefs.familyBoard(ctx)) return false
+        Prefs.setFamilyBoard(ctx, cache)
+        return true
     }
 }
 

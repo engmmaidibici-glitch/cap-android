@@ -92,7 +92,7 @@ object WidgetModel {
      * light day (R60) the conversation is the whole goal, so it turns green with it.
      */
     fun build(minutes: Int, talkDone: Boolean, streak: Int, morning: LocalTime, light: Boolean = false): WidgetView {
-        val target = if (light) StepKind.TALK.minutes else DayPlan.TARGET_MIN
+        val target = if (light) Learner.profile.minutesOf(StepKind.TALK) else Learner.profile.goalMin
         val ring = when {
             !talkDone -> Ring.RED
             !light && minutes < target -> Ring.GOING

@@ -10,7 +10,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -22,8 +24,8 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 /**
- * The settings: his name, the keys, the reminder times, light or dark, and the sync. Rows as in Masarif:
- * a dot, the name and the value; a tap changes it. A key is never shown: only its last 4 characters.
+ * The settings: his name, the keys, the reminder times, light or dark, the sync, and the family (R69). Rows as in
+ * Masarif: a dot, the name and the value; a tap changes it. A key is never shown: only its last 4 characters.
  */
 class SettingsActivity : Activity() {
     private lateinit var pal: Pal
@@ -32,6 +34,10 @@ class SettingsActivity : Activity() {
     private var testLines: List<Pair<String, String>> = emptyList()
     private var syncing = false
     private var syncLine = ""
+    /** R69: why no setup code can be shown, "" when nothing was refused. */
+    private var familyLine = ""
+    /** R69: the setup code being pasted, kept while the page is built again. */
+    private var pasted = ""
 
     override fun onCreate(b: Bundle?) {
         applyLook()
@@ -69,6 +75,7 @@ class SettingsActivity : Activity() {
 
         keys(section(page, Txt.SEC_KEYS))
         sync(section(page, Txt.SEC_SYNC))
+        family(section(page, TxtFamily.SEC_FAMILY))
         reminders(section(page, Txt.SEC_REMINDERS))
         look(section(page, Txt.SEC_LOOK))
 
@@ -133,6 +140,65 @@ class SettingsActivity : Activity() {
             }
             box.addView(label(mixed(syncLine), 14f, color, 600, 4), lp(MATCH, WRAP, t = dp(8)))
         }
+    }
+
+    /**
+     * R69: on the owner's phone, «إضافة فرد من العائلة» shows a member's setup code. On every phone, a code can be
+     * pasted when the camera could not open the app; it goes the same way as the camera's link ([SetupActivity]).
+     */
+    private fun family(box: LinearLayout) {
+        val owner = Learner.profile == Profiles.OWNER
+        if (owner) {
+            setting(box, FamilyQrActivity.missing(this) == null, TxtFamily.ADD_MEMBER, "") { addMember() }
+            if (familyLine.isNotEmpty()) box.addView(label(mixed(familyLine), 13f, pal.red, 600, 4), lp(MATCH, WRAP, t = dp(4)))
+        }
+        box.addView(label(TxtFamily.PASTE_TITLE, 15f, pal.ink, 600), lp(MATCH, WRAP, t = if (owner) dp(12) else 0))
+        box.addView(label(TxtFamily.PASTE_HINT, 13f, pal.quiet, 400, 3), lp(MATCH, WRAP, t = dp(4)))
+        // It holds the keys: typed as dots, and kept out of the keyboard's learning.
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            textDirection = View.TEXT_DIRECTION_LTR
+            hint = SetupLink.PREFIX + "…"
+            setText(pasted)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    pasted = s?.toString() ?: ""
+                }
+            })
+        }
+        box.addView(input, lp(MATCH, WRAP, t = dp(6)))
+        box.addView(pill(TxtFamily.PASTE_GO, pal.accentSoft, pal.accent).apply { setOnClickListener { importCode() } }, lp(MATCH, dp(44), t = dp(8)))
+    }
+
+    /** Who the other phone is for, then the code, full screen; refused with a line when a key or the token is missing. */
+    private fun addMember() {
+        FamilyQrActivity.missing(this)?.let {
+            familyLine = it
+            render()
+            return
+        }
+        if (familyLine.isNotEmpty()) {
+            familyLine = ""
+            render()
+        }
+        val members = Profiles.ALL.filter { it != Profiles.OWNER }
+        val d = AlertDialog.Builder(this).setTitle(TxtFamily.PICK_MEMBER)
+            .setItems(members.map { it.labelAr }.toTypedArray()) { _, which -> startActivity(FamilyQrActivity.of(this, members[which])) }
+            .setNegativeButton(Txt.CANCEL, null)
+            .create()
+        d.show()
+        rtl(d)
+    }
+
+    /** The pasted code opens the setup screen, which says when it is broken or too old. */
+    private fun importCode() {
+        val code = pasted.trim()
+        if (code.isEmpty()) return
+        pasted = ""
+        startActivity(Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_LINK, code))
     }
 
     private fun reminders(box: LinearLayout) {

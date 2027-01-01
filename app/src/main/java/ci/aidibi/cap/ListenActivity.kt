@@ -35,7 +35,8 @@ class ListenActivity : PracticeActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val byId = db.allChunks(bundle).associateBy { it.id }
-        val row = db.listenDay(day) ?: newDay(readyChunks())
+        // A set saved today under another track (the phone was just set up for someone else) names nothing here: made again.
+        val row = db.listenDay(day)?.takeIf { saved -> saved.ids.any { it in byId } } ?: newDay(readyChunks())
         lessonNo = row.lessonId
         items = row.ids.mapNotNull { byId[it] }
         if (items.isEmpty()) {

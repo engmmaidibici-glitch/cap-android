@@ -57,7 +57,8 @@ object TalkModel {
 
     /** The talk screen that a step of the home opens; on Sundays the conversation step is the test. */
     fun modeFor(kind: StepKind, date: LocalDate): TalkMode? = when (kind) {
-        StepKind.TALK -> if (date.dayOfWeek == DayOfWeek.SUNDAY) TalkMode.SUNDAY_TEST else TalkMode.SCENARIO
+        // R66: the Sunday test is for a learner who can already speak for three minutes.
+        StepKind.TALK -> if (date.dayOfWeek == DayOfWeek.SUNDAY && Learner.profile.sundayTest) TalkMode.SUNDAY_TEST else TalkMode.SCENARIO
         StepKind.MAKEUP -> TalkMode.MAKEUP
         StepKind.RACONTE -> TalkMode.RACONTE
         else -> null
@@ -68,7 +69,7 @@ object TalkModel {
      * conversation (from the tab or anywhere) only adds practice minutes that day. Makeup completes MAKEUP.
      */
     fun stepFor(mode: TalkMode, date: LocalDate): StepKind? = when (mode) {
-        TalkMode.SCENARIO -> if (date.dayOfWeek == DayOfWeek.SUNDAY) null else StepKind.TALK
+        TalkMode.SCENARIO -> if (date.dayOfWeek == DayOfWeek.SUNDAY && Learner.profile.sundayTest) null else StepKind.TALK
         TalkMode.SUNDAY_TEST -> StepKind.TALK
         TalkMode.MAKEUP -> StepKind.MAKEUP
         TalkMode.RACONTE -> StepKind.RACONTE
@@ -103,7 +104,7 @@ object TalkModel {
 
     /** The scenario as Claude gets it: its own pressure, or the week's if higher (R36). */
     fun effective(s: Scenario, weekIndex: Int): Scenario =
-        s.copy(pressure = maxOf(s.pressure, pressureFor(weekIndex)).coerceIn(1, 3))
+        s.copy(pressure = maxOf(s.pressure, pressureFor(weekIndex)).coerceIn(1, Learner.profile.maxPressure.coerceIn(1, 3)))
 
     /** The Arabic under the other side's French stays while his level is A1 or A2 (R36); then it hides behind «الترجمة». */
     fun showTranslation(level: String): Boolean = level.trim().uppercase().startsWith("A")

@@ -23,8 +23,13 @@ data class Teacher(
 
 /** Reads and writes the teacher file. Reading never fails: the app must start even with a bad file. */
 object TeacherJson {
-    /** The file before the first weekly review: the test of 21 Dec 2026 and the four rules of the spec. */
-    val DEFAULT = Teacher(
+    /**
+     * The file before the first weekly review (R66): the owner's, from the test of 21 Dec 2026; a new learner's starts
+     * from zero, with the first lessons of the track and no recurring errors yet.
+     */
+    val DEFAULT: Teacher get() = if (Learner.profile == Profiles.OWNER) OWNER_DEFAULT else BEGINNER
+
+    private val OWNER_DEFAULT = Teacher(
         level = "A2",
         target = "B1",
         focusLessonIds = listOf(1, 2, 3, 4),
@@ -42,6 +47,9 @@ object TeacherJson {
         ).joinToString("\n"),
         note = null,
     )
+
+    /** A learner starting from zero: the same four rules, no focus yet (every lesson comes round), no recurring errors. */
+    private val BEGINNER: Teacher get() = OWNER_DEFAULT.copy(level = "A0", target = "A1", focusLessonIds = emptyList(), recurring = emptyList())
 
     /**
      * A field that is missing, null, blank or of the wrong type takes DEFAULT's value; a file that is not

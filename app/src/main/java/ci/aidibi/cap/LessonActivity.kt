@@ -53,7 +53,7 @@ class LessonActivity : PracticeActivity() {
         val count = bundle.lessons.size
         val place = Txt.lessonOf(lesson.pos, count)
         val (head, _) = if (reviewing) header(place, Txt.REVIEWING, lesson.pos.toFloat() / count)
-        else header(Txt.STEP_LESSON, place + HomeModel.SEP + Txt.minutes(StepKind.LESSON.minutes), lesson.pos.toFloat() / count)
+        else header(Txt.STEP_LESSON, place + HomeModel.SEP + Txt.minutes(Learner.profile.minutesOf(StepKind.LESSON)), lesson.pos.toFloat() / count)
 
         val page = column().apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
         page.addView(label(mixed(lesson.titleAr), 22f, pal.ink, 700, 4), lp(MATCH, WRAP))

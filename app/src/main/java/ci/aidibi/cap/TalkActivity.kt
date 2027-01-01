@@ -257,7 +257,7 @@ class TalkActivity : PracticeActivity() {
         toBottom()
     }
 
-    private fun timerText(): String = TalkModel.clock(talkSeconds()) + " / " + TalkModel.clock(TalkModel.TALK_TARGET_SEC)
+    private fun timerText(): String = TalkModel.clock(talkSeconds()) + " / " + TalkModel.clock(Learner.profile.talkSec)
 
     private fun warning(text: String): View = label(text, 13f, pal.red, 600, 4).apply {
         background = shape(pal.redSoft, dp(12).toFloat())

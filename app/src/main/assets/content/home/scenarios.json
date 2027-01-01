@@ -1,0 +1,101 @@
+[
+  {
+    "id": "menage-taches",
+    "titleAr": "أعمال اليوم مع عاملة المنزل",
+    "roleFr": "la femme de ménage, gentille et patiente, qui parle lentement",
+    "roleAr": "عاملة المنزل، لطيفة وصبورة",
+    "openingFr": "Bonjour madame. Aujourd'hui, je fais quoi ?",
+    "goalAr": "قولي لها ما يجب عمله اليوم، شيئين أو ثلاثة مثل الغسيل والمطبخ، ومتى تنتهي منها.",
+    "pressure": 1
+  },
+  {
+    "id": "taxi-marche",
+    "titleAr": "في التاكسي إلى السوق",
+    "roleFr": "le chauffeur de taxi, calme et poli",
+    "roleAr": "سائق التاكسي",
+    "openingFr": "Bonjour madame. Vous allez où ?",
+    "goalAr": "قولي إلى أين تذهبين، واسألي عن السعر، ثم قولي له أين يتوقّف.",
+    "pressure": 1
+  },
+  {
+    "id": "caisse-supermarche",
+    "titleAr": "عند صندوق الدفع في المتجر الكبير",
+    "roleFr": "la caissière du supermarché, souriante",
+    "roleAr": "موظّفة الصندوق في المتجر الكبير",
+    "openingFr": "Bonjour madame. Vous avez un sac ?",
+    "goalAr": "أجيبي عن سؤالها، واسألي كم المجموع، وادفعي، واطلبي الفكّة.",
+    "pressure": 1
+  },
+  {
+    "id": "marche-legumes",
+    "titleAr": "المساومة في سوق الخضار",
+    "roleFr": "la vendeuse de légumes au marché, qui aime discuter le prix",
+    "roleAr": "بائعة الخضار في السوق",
+    "openingFr": "Bonjour madame ! Vous voulez des tomates ?",
+    "goalAr": "اشتري كيلو أو كومة من الخضار، واسألي عن السعر، وحاولي بلطف أن تُنقصي السعر قليلاً.",
+    "pressure": 1
+  },
+  {
+    "id": "pharmacie-fievre",
+    "titleAr": "في الصيدلية: ابنكِ عنده حرارة",
+    "roleFr": "le pharmacien, patient",
+    "roleAr": "الصيدلي",
+    "openingFr": "Bonjour madame. Je vous écoute.",
+    "goalAr": "قولي إن ابنكِ عنده حرارة وألم، وكم عمره، واسألي كم مرة في اليوم يأخذ الدواء.",
+    "pressure": 1
+  },
+  {
+    "id": "voisine-bienvenue",
+    "titleAr": "الجارة تطرق الباب",
+    "roleFr": "la voisine d'à côté, souriante et curieuse",
+    "roleAr": "الجارة التي تسكن بجانبكِ",
+    "openingFr": "Bonjour ! Je suis votre voisine. Ça va ?",
+    "goalAr": "ردّي التحية، وقدّمي نفسكِ وعائلتكِ: زوجكِ وأولادكِ وأعمارهم، ورحّبي بها.",
+    "pressure": 1
+  },
+  {
+    "id": "ecole-maitresse-ce1",
+    "titleAr": "كلمة مع معلّمة ابنتكِ الصغيرة",
+    "roleFr": "la maîtresse de CE1, douce, qui parle lentement et simplement",
+    "roleAr": "معلّمة صفّ ابنتكِ الصغيرة",
+    "openingFr": "Bonjour madame. Vous êtes la maman de la petite ?",
+    "goalAr": "قدّمي نفسكِ، واسألي هل تعمل ابنتكِ جيداً، وماذا تستطيعين أن تفعلي معها في البيت.",
+    "pressure": 1
+  },
+  {
+    "id": "ecole-reunion-parents",
+    "titleAr": "اجتماع الأهل في الإعدادية",
+    "roleFr": "le professeur principal de sixième, à la réunion des parents, aimable",
+    "roleAr": "الأستاذ المسؤول عن صفّ ابنكِ في الإعدادية، في اجتماع الأهل",
+    "openingFr": "Bonsoir madame. Votre enfant est en sixième ?",
+    "goalAr": "قولي من أنتِ، واسألي عن علامات ابنكِ وعن واجباته، واطلبي منه أن يتكلّم ببطء إذا لم تفهمي.",
+    "pressure": 1
+  },
+  {
+    "id": "ecole-journee-enfant",
+    "titleAr": "ابنكِ يحكي لكِ يومه في المدرسة",
+    "roleFr": "son fils de onze ans qui rentre de l'école ; il l'appelle maman, la tutoie et répond par des phrases courtes",
+    "roleAr": "ابنكِ، عائداً من المدرسة",
+    "openingFr": "Maman, je suis rentré ! J'ai faim.",
+    "goalAr": "اسأليه ماذا فعل اليوم في المدرسة، وهل عنده واجبات أو اختبار، ومتى سيعملها.",
+    "pressure": 1
+  },
+  {
+    "id": "medecin-accueil",
+    "titleAr": "موعد عند الطبيب",
+    "roleFr": "la secrétaire à l'accueil du cabinet médical",
+    "roleAr": "موظّفة الاستقبال في عيادة الطبيب",
+    "openingFr": "Bonjour madame. C'est pour une consultation ?",
+    "goalAr": "اطلبي موعداً لابنتكِ، وقولي ما بها، واتّفقي على يوم وساعة.",
+    "pressure": 1
+  },
+  {
+    "id": "test-dimanche",
+    "titleAr": "اختبار الأحد: أسبوعكِ بجمل قصيرة",
+    "roleFr": "l'examinateur du test du dimanche, très gentil, qui parle lentement",
+    "roleAr": "الممتحِن",
+    "openingFr": "Bonjour madame. Parlez-moi de votre semaine.",
+    "goalAr": "تحدّثي عن أسبوعكِ بجمل قصيرة: البيت، والأولاد، والسوق، والمدرسة. لا بأس بالأخطاء، المهمّ ألّا تتوقّفي طويلاً.",
+    "pressure": 1
+  }
+]

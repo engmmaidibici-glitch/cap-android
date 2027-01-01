@@ -36,6 +36,8 @@ data class Details(
     val daysMeasured: Int = 7,
     /** R60: the «يوم ورشة» days of the week, whose goal was the conversation alone. */
     val lightDays: List<LocalDate> = emptyList(),
+    /** R71: the days the day's conversation step was done (the Sunday test included): the family board's ticks and streaks. */
+    val talkDays: List<LocalDate> = emptyList(),
 )
 
 /**
@@ -80,6 +82,7 @@ object Report {
                 JSONObject().put("date", it.date.toString()).put("task", it.task).put("stop", it.stop).put("text", it.text)
             }))
             .put("lightDays", array(more.lightDays.map { it.toString() }))
+            .put("talkDays", array(more.talkDays.map { it.toString() }))
             .toString(2)
 
     /** The days of the week starting on [from] that are measured by [asOf]: 0 to 7. */
@@ -108,6 +111,7 @@ object ReportBuilder {
             asOf = asOf,
             daysMeasured = Report.daysMeasured(from, asOf),
             lightDays = LightDay.between(lightDays, from, minOf(end, asOf)),
+            talkDays = db.days(from, minOf(end, asOf)).filter { it.talkDone }.map { it.date }.sorted(),
         )
         return Report.weekly(Stats.weekId(end), week, points, unsure, db.raconteBetween(from, end), tests, more)
     }

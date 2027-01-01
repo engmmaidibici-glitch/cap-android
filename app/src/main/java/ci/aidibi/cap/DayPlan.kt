@@ -52,8 +52,8 @@ data class Plan(
 ) {
     val next: Step? get() = steps.firstOrNull { it.state == StepState.NOW }
 
-    /** The day's goal in minutes: the conversation's on a light day, else [DayPlan.TARGET_MIN]. */
-    val target: Int get() = if (light) StepKind.TALK.minutes else DayPlan.TARGET_MIN
+    /** The day's goal in minutes: the conversation's on a light day, else the learner's (R66; 30 for the owner). */
+    val target: Int get() = if (light) Learner.profile.minutesOf(StepKind.TALK) else Learner.profile.goalMin
 
     /** Whether the day's conversation is done: on a light day, that is the whole goal. */
     val talkDone: Boolean get() = steps.any { it.kind == StepKind.TALK && it.state == StepState.DONE }
@@ -78,9 +78,10 @@ object DayPlan {
      */
     fun build(i: DayInput): Plan {
         val welcomeBack = !i.isFirstDay && i.daysAway >= RETURN_AFTER
-        val missedOne = !i.yesterdayTalkDone && !i.isFirstDay && !welcomeBack
+        val own = Learner.profile.steps // R66: not every learner has every step
+        val missedOne = !i.yesterdayTalkDone && !i.isFirstDay && !welcomeBack && StepKind.MAKEUP in own
         val makeupRequired = missedOne && (!i.light || StepKind.MAKEUP in i.done)
-        val kinds = StepKind.values().filter { it != StepKind.MAKEUP || makeupRequired }
+        val kinds = StepKind.values().filter { it in own && (it != StepKind.MAKEUP || makeupRequired) }
         // The mission is used during the day at work, so it never blocks the steps after it.
         fun open(k: StepKind) = k != StepKind.MISSION && k !in i.done && k !in i.passed
         val next = if (i.light && open(StepKind.TALK)) StepKind.TALK else kinds.firstOrNull { open(it) }
@@ -117,7 +118,8 @@ object Completion {
     fun lesson(triedRecordings: Int): Boolean = triedRecordings >= 1
     fun monJour(phrasesHeard: Int, repeats: Int): Boolean = phrasesHeard >= 3 && repeats >= 3
     fun listen(shadowed: Int, total: Int): Boolean = total > 0 && shadowed >= total
-    fun talk(myTurns: Int, activeSec: Int): Boolean = myTurns >= 10 || activeSec >= 600
+    /** Ten turns or ten minutes for the owner; shorter for a beginner (R66). */
+    fun talk(myTurns: Int, activeSec: Int): Boolean = myTurns >= Learner.profile.talkTurns || activeSec >= Learner.profile.talkSec
     fun raconte(longestSec: Double): Boolean = longestSec >= 60.0
     fun review(answered: Int, due: Int): Boolean = answered >= due
 }
@@ -157,7 +159,7 @@ object LightDay {
      * and not a Sunday, whose conversation step is the 3-minute test (R38).
      */
     fun canTake(days: Set<LocalDate>, today: LocalDate, goalMet: Boolean): Boolean =
-        today.dayOfWeek != DayOfWeek.SUNDAY && !goalMet && left(days, today) > 0
+        !(today.dayOfWeek == DayOfWeek.SUNDAY && Learner.profile.sundayTest) && !goalMet && left(days, today) > 0
 
     /** The light days from [from] to [to], oldest first: what the weekly report names. */
     fun between(days: Set<LocalDate>, from: LocalDate, to: LocalDate): List<LocalDate> =

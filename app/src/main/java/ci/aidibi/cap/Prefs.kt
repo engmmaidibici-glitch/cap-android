@@ -95,6 +95,24 @@ object Prefs {
     fun reportHash(ctx: Context, weekId: String): String = str(ctx, "report_hash_$weekId")
     fun setReportHash(ctx: Context, weekId: String, v: String) = put(ctx, "report_hash_$weekId", v)
 
+    /** R69: the phone now learns for someone else: every report is sent again, to that learner's path. */
+    fun forgetReportHashes(ctx: Context) {
+        val e = sp(ctx).edit()
+        sp(ctx).all.keys.filter { it.startsWith("report_hash_") }.forEach { e.remove(it) }
+        e.apply()
+    }
+
+    /**
+     * R71: the family board as last fetched ([FamilyBoard.cache]): the members, and the board's part of their reports,
+     * never a conversation or a mistake. "" before the first fetch.
+     */
+    fun familyBoard(ctx: Context): String = str(ctx, "family_board")
+    fun setFamilyBoard(ctx: Context, v: String) = put(ctx, "family_board", v)
+
+    /** When the family board was last fetched, in epoch milliseconds; 0: never, or fetch it at the next home screen. */
+    fun familyFetched(ctx: Context): Long = sp(ctx).getLong("family_fetched", 0L)
+    fun setFamilyFetched(ctx: Context, v: Long) { sp(ctx).edit().putLong("family_fetched", v).apply() }
+
     /** The four reminder times, «7:05» style text in storage; a missing or broken one is its default. */
     fun times(ctx: Context): ReminderTimes {
         val d = ReminderTimes()
@@ -152,6 +170,25 @@ object Prefs {
     fun nightPick(ctx: Context): NightPick = NightPick.values().firstOrNull { it.name == str(ctx, "night_pick") } ?: NightPick.TODAY
     fun nightMinutes(ctx: Context): Int = sp(ctx).getInt("night_minutes", 30).let { if (it in NightPlan.MINUTES) it else 30 }
     fun setNight(ctx: Context, pick: NightPick, minutes: Int) { sp(ctx).edit().putString("night_pick", pick.name).putInt("night_minutes", minutes).apply() }
+
+    /** Who learns on this phone (R66): a [Profile] id, "" on the owner's phone. */
+    fun profileId(ctx: Context): String = str(ctx, "profile")
+
+    /** Saves who learns on this phone, and makes it the current learner at once. */
+    fun setProfile(ctx: Context, id: String) {
+        put(ctx, "profile", id)
+        applyProfile(ctx)
+    }
+
+    /** The saved learner becomes [Learner.profile], and the text speaks to them ([Txt.female]). */
+    fun applyProfile(ctx: Context) {
+        val p = Profiles.of(profileId(ctx))
+        Learner.profile = p
+        Txt.female = p.female
+    }
+
+    /** A new learner on this phone starts their days today (R69). */
+    fun setFirstDay(ctx: Context, d: LocalDate) = put(ctx, "first_day", d.toString())
 
     /** The day the app was first opened, saved then; a missed day can only come after it. */
     fun firstDay(ctx: Context): LocalDate {

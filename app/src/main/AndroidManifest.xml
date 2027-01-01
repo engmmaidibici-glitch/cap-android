@@ -21,6 +21,7 @@
     </queries>
 
     <application
+        android:name=".CapApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
@@ -90,6 +91,25 @@
             android:name=".SettingsActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+
+        <!-- R69: the setup code of a family member, on the owner's phone; turning the phone must not close it. -->
+        <activity
+            android:name=".FamilyQrActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+
+        <!-- R69: the setup link, opened by the camera on a family member's phone, or pasted in Settings. -->
+        <activity
+            android:name=".SetupActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cap" android:host="setup" />
+            </intent-filter>
+        </activity>
 
         <!-- The bedtime loop: its screen, and the sound that outlives it. -->
         <activity

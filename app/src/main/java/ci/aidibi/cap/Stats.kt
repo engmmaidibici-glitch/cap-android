@@ -46,7 +46,7 @@ object Stats {
         return Week(
             minutesPerDay = minutes,
             total = minutes.sum(),
-            daysMet = minutes.count { it >= DayPlan.TARGET_MIN },
+            daysMet = minutes.count { it >= Learner.profile.goalMin },
             wpm = wpm,
             wpmDelta = if (wpm == null || wpm0 == null) null else wpm - wpm0,
             // No percentage of a week without pauses.

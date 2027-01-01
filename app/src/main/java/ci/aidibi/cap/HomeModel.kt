@@ -66,7 +66,8 @@ object HomeModel {
         if (s.kind == StepKind.MISSION) return if (s.state == StepState.DONE) Txt.SLOT_WORK + SEP + Txt.STEP_DONE else Txt.SLOT_WORK
         if (s.state == StepState.DONE) return clock(s.at) + SEP + Txt.STEP_DONE
         val parts = mutableListOf(if (withTime) slot(s.kind) + " " + clock(s.at) else slot(s.kind))
-        if (s.kind.minutes > 0) parts += Txt.minutes(s.kind.minutes)
+        val minutes = Learner.profile.minutesOf(s.kind)
+        if (minutes > 0) parts += Txt.minutes(minutes)
         if (s.state == StepState.NOW) parts += Txt.STEP_NOW
         if (s.state == StepState.PASSED) parts += Txt.STEP_PASSED
         return parts.joinToString(SEP)

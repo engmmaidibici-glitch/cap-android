@@ -93,8 +93,16 @@ object Content {
     /** Read once: it never changes while the app runs, and nobody writes in it. */
     @Synchronized
     fun fromAssets(ctx: Context): ContentBundle = read ?: run {
-        fun text(name: String) = ctx.assets.open("$DIR/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        // R67: the learner's track; the owner's content stays where it always was.
+        val dir = Learner.profile.track.dir.let { if (it.isEmpty()) DIR else "$DIR/$it" }
+        fun text(name: String) = ctx.assets.open("$dir/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
         parse(text("lessons.json"), text("chunks.json"), text("scenarios.json")).also { read = it }
+    }
+
+    /** R69: the phone was just set up for another learner: the next [fromAssets] reads that learner's track. */
+    @Synchronized
+    fun forget() {
+        read = null
     }
 
     /**

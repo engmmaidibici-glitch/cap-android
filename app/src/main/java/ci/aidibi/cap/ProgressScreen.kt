@@ -47,8 +47,7 @@ class ProgressScreen(
             weekCard(week),
             tiles(week, Stats.missed(week, days, today)),
             noteCard(teacher.note),
-            testsCard(),
-        )
+        ) + listOfNotNull(if (Learner.profile.sundayTest) testsCard() else null) // R66
         for (c in cards) page.addView(c, lp(MATCH, WRAP, t = dp(10)))
         pastDays(days.filter { it.date < today && it.practiceSec >= 60 })?.let { page.addView(it, lp(MATCH, WRAP, t = dp(10))) }
         return page
@@ -287,11 +286,11 @@ private class WeekBars(ctx: Context, private val pal: Pal, private val minutes: 
         minutes.forEachIndexed { i, m ->
             val x = w - side - slot * (i + 0.5f)
             val tall = minOf(h, context.dp((m * PER_MINUTE).coerceAtLeast(MIN_BAR)).toFloat())
-            fill.color = if (m >= DayPlan.TARGET_MIN) pal.accent else pal.pale
+            fill.color = if (m >= Learner.profile.goalMin) pal.accent else pal.pale
             box.set(x - half, h - tall, x + half, h)
             canvas.drawRoundRect(box, minOf(round, tall / 2), minOf(round, tall / 2), fill)
         }
-        val goal = h - context.dp(DayPlan.TARGET_MIN * PER_MINUTE)
+        val goal = h - context.dp(Learner.profile.goalMin * PER_MINUTE)
         canvas.drawLine(0f, goal, w, goal, dash)
     }
 
