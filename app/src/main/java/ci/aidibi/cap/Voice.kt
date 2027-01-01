@@ -20,8 +20,9 @@ import java.util.concurrent.Executors
  * A Gemini voice that is not saved yet is asked for with short timeouts (R52): on a weak network the
  * phone's voice speaks instead, soon. R64: Gemini's voice can misread (a word left out or replaced), so
  * what it says is heard back by Gemini's ears and compared with the text ([ReadCheck]) before it is
- * saved; misread, it is asked again once, then the phone's voice, which reads exactly, says that
- * sentence from then on. A voice saved before R64 is checked once, the first time it is played.
+ * marked checked; misread, it is asked again once, then the phone's voice, which reads exactly, says
+ * that sentence for a while ([VoiceCache.PHONE_DAYS]). A saved voice always plays at once (R52); one
+ * not checked yet is checked behind it, and replaced next time if it misread.
  */
 class Voice(ctx: Context, private val gemini: Gemini?) {
     private val app = ctx.applicationContext
@@ -81,29 +82,29 @@ class Voice(ctx: Context, private val gemini: Gemini?) {
         work.shutdown()
     }
 
-    /** The saved voice; one saved before R64 is checked first, and dropped when it misread the sentence. */
+    /**
+     * The saved voice, played at once (R52). One not checked yet (saved before R64, or when the check could not
+     * run) is checked behind it, off this thread: right, it is marked; misread, it is dropped and asked again the
+     * next time.
+     */
     private fun saved(fr: String): Pair<ShortArray, Int>? {
         val c = cache.loadChecked(fr) ?: return null
-        if (c.checked) return c.pcm to c.rate
-        val g = gemini ?: return c.pcm to c.rate
-        return when (Reading.check(g, fr, c.pcm, c.rate, quick = true)) {
-            true -> {
-                keep { cache.markChecked(fr) }
-                c.pcm to c.rate
+        val g = gemini
+        if (!c.checked && g != null) work.execute {
+            when (Reading.check(g, fr, c.pcm, c.rate, quick = false)) {
+                true -> keep { cache.markChecked(fr) }
+                false -> keep { cache.deleteUnchecked(fr) }
+                null -> {} // checked another time
             }
-            false -> {
-                keep { cache.delete(fr) }
-                null
-            }
-            null -> c.pcm to c.rate // not checked now (network): played, and checked another time
         }
+        return c.pcm to c.rate
     }
 
     /** A new voice from Gemini, checked (R64); null when the phone's voice must say it. */
     private fun fetch(fr: String): Pair<ShortArray, Int>? {
         val g = gemini ?: return null
         if (cache.phoneOnly(fr)) return null
-        return Reading.fetch(g, fr, cache, quick = true)
+        return Reading.fetch(g, fr, cache, quick = true).sound
     }
 
     /** A full disk must not silence what has already arrived. */
@@ -229,19 +230,31 @@ class VoiceCache(ctx: Context) {
         if (!f.name.endsWith(OK)) f.renameTo(File(dir, f.name.removeSuffix(".pcm") + OK))
     }
 
-    /** Every saved voice of [fr]: it misread the sentence. */
-    fun delete(fr: String) {
+    /** The voices of [fr] not checked yet: one misread the sentence. A checked one saved meanwhile stays. */
+    fun deleteUnchecked(fr: String) {
+        val prefix = sha1(fr) + "_"
+        dir.listFiles()?.filter { it.name.startsWith(prefix) && it.name.endsWith(".pcm") && !it.name.endsWith(OK) }?.forEach { it.delete() }
+    }
+
+    /** Every voice of [fr], before a checked one takes their place. */
+    private fun delete(fr: String) {
         val prefix = sha1(fr) + "_"
         dir.listFiles()?.filter { it.name.startsWith(prefix) && it.name.endsWith(".pcm") }?.forEach { it.delete() }
     }
 
-    /** Gemini misread [fr] twice: the phone's voice says it from now on (R64). */
+    /** Gemini misread [fr] twice: the phone's voice says it for [PHONE_DAYS] days, then Gemini is asked again (R64). */
     fun markPhone(fr: String) {
         dir.mkdirs()
         File(dir, sha1(fr) + PHONE).writeText("")
     }
 
-    fun phoneOnly(fr: String): Boolean = File(dir, sha1(fr) + PHONE).isFile
+    fun phoneOnly(fr: String): Boolean {
+        val mark = File(dir, sha1(fr) + PHONE)
+        if (!mark.isFile) return false
+        if (System.currentTimeMillis() - mark.lastModified() < PHONE_DAYS * 24 * 3600 * 1000L) return true
+        mark.delete()
+        return false
+    }
 
     /** A checked voice first, when an older one is still there. */
     private fun file(fr: String): File? {
@@ -250,9 +263,11 @@ class VoiceCache(ctx: Context) {
         return all.firstOrNull { it.name.endsWith(OK) } ?: all.firstOrNull()
     }
 
-    private companion object {
-        const val OK = "_ok.pcm"
-        const val PHONE = "_phone.mark"
+    companion object {
+        private const val OK = "_ok.pcm"
+        private const val PHONE = "_phone.mark"
+        /** How long a sentence Gemini misread twice is left to the phone's voice. */
+        const val PHONE_DAYS = 7
     }
 
     private fun sha1(text: String): String =
@@ -288,15 +303,16 @@ object Prefetch {
                     if (old != null) {
                         when (Reading.check(g, t, old.pcm, old.rate, quick = false)) {
                             true -> { cache.markChecked(t); continue }
-                            false -> cache.delete(t)
-                            null -> break
+                            false -> cache.deleteUnchecked(t)
+                            null -> break // the ears fail (network, quota): the rest waits for next time
                         }
                     }
-                    try {
+                    val got = try {
                         Reading.fetch(g, t, cache, quick = false)
                     } catch (e: Exception) {
                         break
                     }
+                    if (got.unchecked) break
                 }
                 Prefs.saveModels(app, g)
             } catch (e: Exception) {
@@ -315,39 +331,47 @@ object Reading {
     /** How many times Gemini is asked to read a sentence before the phone's voice takes it. */
     const val TRIES = 2
 
-    /** True: it said the text; false: it misread it; null: it could not be checked (network, quota). */
-    fun check(g: Gemini, fr: String, pcm: ShortArray, rate: Int, quick: Boolean): Boolean? = try {
-        ReadCheck.matches(fr, g.listen(Wav.wrap(pcm, rate), quick).text)
-    } catch (e: Exception) {
-        null
+    /** What [fetch] got: the voice to play (null: the phone's voice says it), and whether it is still to be checked. */
+    class Got(val sound: Pair<ShortArray, Int>?, val unchecked: Boolean)
+
+    /**
+     * True: it said the text; false: it misread it; null: it could not be checked (network, quota, an empty
+     * transcription). A text with figures is not sent to be heard: «20» may come back as «vingt».
+     */
+    fun check(g: Gemini, fr: String, pcm: ShortArray, rate: Int, quick: Boolean): Boolean? {
+        if (!ReadCheck.checkable(fr)) return true
+        return try {
+            val heard = g.listen(Wav.wrap(pcm, rate), quick).text
+            if (heard.isBlank()) null else ReadCheck.matches(fr, heard)
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /**
-     * A new voice for [fr], saved once checked. Not checked (network): it is played but not saved, and checked
-     * another time. Misread [TRIES] times: the phone's voice says it from now on, and null is returned. Throws
-     * when Gemini gives no voice at all.
+     * A new voice for [fr]. Checked right: saved as checked. Not checked (network, quota): saved unchecked, so that
+     * it plays at once next time and is checked then. Misread [TRIES] times: nothing saved, the phone's voice says it
+     * for a while. Throws when Gemini gives no voice at all.
      */
-    fun fetch(g: Gemini, fr: String, cache: VoiceCache, quick: Boolean): Pair<ShortArray, Int>? {
+    fun fetch(g: Gemini, fr: String, cache: VoiceCache, quick: Boolean): Got {
         repeat(TRIES) {
             val sound = g.speak(fr, patient = !quick)
-            when (check(g, fr, sound.first, sound.second, quick)) {
-                true -> {
-                    try {
-                        cache.save(fr, sound.first, sound.second, checked = true)
-                    } catch (e: IOException) {
-                        // a full disk must not silence what has already arrived
-                    }
-                    return sound
+            val right = check(g, fr, sound.first, sound.second, quick)
+            if (right != false) {
+                try {
+                    cache.save(fr, sound.first, sound.second, checked = right == true)
+                } catch (e: IOException) {
+                    // a full disk must not silence what has already arrived
                 }
-                null -> return sound
-                false -> {} // misread: asked once more
+                return Got(sound, unchecked = right == null)
             }
+            // misread: asked once more
         }
         try {
             cache.markPhone(fr)
         } catch (e: IOException) {
             // asked again next time
         }
-        return null
+        return Got(null, unchecked = false)
     }
 }

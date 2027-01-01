@@ -6,8 +6,9 @@ data class DiffWord(val text: String, val same: Boolean)
 /**
  * R65: where the mistake is. What he said and the right form, word by word: the words kept in both (the longest
  * common run, in order) are plain; in what he said the others are his mistakes (wrong or extra), in the right form
- * they are what was missing or should replace them. Words are compared without case or punctuation around
- * them, and «’» is «'»; accents count, as in writing. Pure, tested on the JVM.
+ * they are what was missing or should replace them. What he said is a transcription of speech, so words are
+ * compared by their sound ([ReadCheck.key]): «terminer» for «terminé», «a» for «à», «le» for «les» are not his
+ * mistakes. Pure, tested on the JVM.
  */
 object WordDiff {
     fun of(said: String, right: String): Pair<List<DiffWord>, List<DiffWord>> {
@@ -41,6 +42,6 @@ object WordDiff {
 
     private fun split(s: String): List<String> = s.trim().split(Regex("\\s+")).filter { key(it).isNotEmpty() }
 
-    private fun key(w: String): String =
-        w.replace('’', '\'').lowercase().trim { !it.isLetterOrDigit() && it != '\'' }.trim('\'')
+    /** The sounds of a written word; «j'ai» gives the sounds of «j» and «ai» together. */
+    private fun key(w: String): String = ReadCheck.words(w).joinToString("") { ReadCheck.key(it) }
 }

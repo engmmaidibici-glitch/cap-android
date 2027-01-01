@@ -25,6 +25,13 @@ class ReadCheckTest {
 
     @Test fun figuresAreNotChecked() {
         assertTrue(ReadCheck.matches("Tous les 20 mètres.", "tous les vingt mètres"))
+        assertTrue(ReadCheck.matches("Deux camions arrivent.", "2 camions arrivent")) // heard as a figure
+        assertFalse(ReadCheck.checkable("Au PK 12."))
+        assertTrue(ReadCheck.checkable("Au point kilométrique douze."))
+    }
+
+    @Test fun theSameLettersCutOtherwiseMatch() {
+        assertTrue(ReadCheck.matches("Aujourd'hui, c'est fini.", "aujourdhui cest fini"))
     }
 
     @Test fun aLongTextMayDifferByOneWordInTwenty() {

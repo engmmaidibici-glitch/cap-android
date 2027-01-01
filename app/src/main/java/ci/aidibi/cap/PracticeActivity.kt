@@ -262,15 +262,15 @@ abstract class PracticeActivity : Activity() {
      */
     protected fun speak(fr: String, speed: Float = 1f, from: View? = null) {
         if (holder != null) return
-        // R63: a second touch on what is speaking, or being fetched, stops it.
-        if (from != null && fr == speakingFr) {
+        // R63: a second touch on the speaker that is speaking, or fetching, stops it («ببطء» for the same sentence
+        // is another button: it says it again slowly).
+        if (from != null && from === speakingFrom) {
             quietVoice()
             return
         }
         soundEnded() // the sound playing now, if any, stops here
         stopped()
         fetching(from)
-        speakingFr = fr
         speakingFrom = from
         voice.say(fr, speed, started = {
             fetching(null)
@@ -287,15 +287,13 @@ abstract class PracticeActivity : Activity() {
         }
     }
 
-    /** R63: the French speaking now, or being fetched, and the speaker touched for it. */
-    private var speakingFr: String? = null
+    /** R63: the speaker touched for what is speaking now, or being fetched; null for speech started without a touch. */
     private var speakingFrom: View? = null
 
     /** The speaker that was speaking looks like a speaker again. */
     private fun stopped() {
         speakingFrom?.let { stopLook(it, false) }
         speakingFrom = null
-        speakingFr = null
     }
 
     private fun soundEnded() {
@@ -576,8 +574,10 @@ abstract class PracticeActivity : Activity() {
         else head.addView(View(this).apply { background = circle(ink) }, lp(dp(9), dp(9), r = dp(8)))
         head.addView(label(title, 14f, ink, 700, 2), lp(0, WRAP, 1f))
         c.addView(head, lp(MATCH, WRAP))
-        val right = v.betterFr.ifBlank { if (v.kind == VerdictKind.OK) "" else targetFr }
-        val diff = if (heardFr.isNotBlank() && right.isNotBlank() && WordDiff.differs(heardFr, right)) WordDiff.of(heardFr, right) else null
+        val right = v.betterFr.ifBlank { if (v.kind == VerdictKind.OK || v.kind == VerdictKind.CHECK) "" else targetFr }
+        // A doubt (perhaps heard wrong) or a right answer is never shown as struck-through mistakes.
+        val sure = v.kind == VerdictKind.ERROR || v.kind == VerdictKind.OTHER
+        val diff = if (sure && heardFr.isNotBlank() && right.isNotBlank() && WordDiff.differs(heardFr, right)) WordDiff.of(heardFr, right) else null
         if (diff != null) {
             c.addView(label(Txt.DIFF_SAID, 12f, pal.quiet, 600), lp(MATCH, WRAP, t = dp(8)))
             c.addView(fr(marked(diff.first, pal.red, strike = true), 15f, body, 500).apply { setLineHeight(sp(22f)) }, lp(MATCH, WRAP, t = dp(2)))

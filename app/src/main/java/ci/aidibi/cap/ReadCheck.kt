@@ -17,11 +17,17 @@ object ReadCheck {
      * that a sentence left out is still caught. A text with figures is not checked: «20» may be heard as «vingt».
      */
     fun matches(text: String, heard: String): Boolean {
-        if (text.any { it.isDigit() }) return true
+        if (!checkable(text) || heard.any { it.isDigit() }) return true // «deux camions» may be heard as «2 camions»
         val said = keys(text)
         if (said.isEmpty()) return false
-        return distance(said, keys(heard)) <= said.size / WORDS_PER_SLIP
+        val got = keys(heard)
+        // «aujourd'hui» heard as «aujourdhui», «c'est» as «cest»: the same letters, cut otherwise.
+        if (words(text).joinToString("") == words(heard).joinToString("")) return true
+        return distance(said, got) <= said.size / WORDS_PER_SLIP
     }
+
+    /** Whether a text can be checked at all: not with figures in it. */
+    fun checkable(text: String): Boolean = text.none { it.isDigit() }
 
     /** Words to add, remove or replace to go from [a] to [b]. */
     fun distance(a: List<String>, b: List<String>): Int {

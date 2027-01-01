@@ -270,9 +270,12 @@ fun Context.loading(v: View, on: Boolean, ink: Int) {
 fun Context.stopLook(v: View, on: Boolean) {
     val g = v as? ViewGroup ?: return
     val kids = (0 until g.childCount).map { g.getChildAt(it) }
-    (kids.firstOrNull { it is ImageView } as? ImageView)?.setImageResource(if (on) R.drawable.ic_stop else R.drawable.ic_speaker)
+    // Only a speaker button: a word piece or a phrase bubble keeps its French.
+    val icon = kids.firstOrNull { it is ImageView } as? ImageView ?: return
+    icon.setImageResource(if (on) R.drawable.ic_stop else R.drawable.ic_speaker)
     val words = kids.firstOrNull { it is TextView && it.tag != LOADING_TAG } as? TextView ?: return
     if (on) {
+        if (words.text.toString() != Txt.LISTEN) return
         if (words.getTag(R.id.words_before_stop) == null) words.setTag(R.id.words_before_stop, words.text)
         words.text = Txt.STOP
     } else {

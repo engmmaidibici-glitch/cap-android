@@ -288,8 +288,9 @@ class MainActivity : Activity() {
      * [from], the speaker tapped, shows «…» until the sound starts.
      */
     private fun speak(fr: String, from: View? = null, speed: Float = 1f) {
-        // R63: a second touch on what is speaking, or being fetched, stops it.
-        if (from != null && fr == speakingFr) {
+        // R63: a second touch on the speaker that is speaking, or fetching, stops it («ببطء» for the same sentence
+        // is another button: it says it again slowly).
+        if (from != null && from === speakingFrom) {
             voice?.stop()
             fetching(null)
             stopped()
@@ -299,7 +300,6 @@ class MainActivity : Activity() {
         val v = voice ?: Voice(this, g).also { voice = it }
         stopped()
         fetching(from)
-        speakingFr = fr
         speakingFrom = from
         v.say(fr, speed, started = {
             fetching(null)
@@ -311,15 +311,13 @@ class MainActivity : Activity() {
         }
     }
 
-    /** R63: the French speaking now, or being fetched, and the speaker touched for it. */
-    private var speakingFr: String? = null
+    /** R63: the speaker touched for what is speaking now, or being fetched. */
     private var speakingFrom: View? = null
 
     /** The speaker that was speaking looks like a speaker again. */
     private fun stopped() {
         speakingFrom?.let { stopLook(it, false) }
         speakingFrom = null
-        speakingFr = null
     }
 
     private fun fetching(v: View?) {

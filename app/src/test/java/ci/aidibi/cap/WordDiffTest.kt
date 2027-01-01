@@ -27,10 +27,13 @@ class WordDiffTest {
         assertTrue(right.all { it.same })
     }
 
-    @Test fun capitalsPunctuationAndApostrophesDoNotCountButAccentsDo() {
+    @Test fun whatSoundsTheSameIsNotHisMistake() {
         assertFalse(WordDiff.differs("On commence demain", "on commence demain."))
         assertFalse(WordDiff.differs("l’eau", "l'eau"))
-        assertTrue(WordDiff.differs("a fini", "à fini"))
+        assertFalse(WordDiff.differs("il a fini", "il à fini")) // the transcription chose the spelling, not him
+        val (said, right) = WordDiff.of("nous avons terminer le compactage", "Nous avons terminé les compactages.")
+        assertTrue(said.all { it.same } && right.all { it.same })
+        assertTrue(WordDiff.differs("je besoin", "j'ai besoin"))
     }
 
     @Test fun nothingSaidIsAllMissing() {

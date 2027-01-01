@@ -259,6 +259,7 @@ class LexiconScreen(
             for (i in 0 until r.bars.childCount) r.bars.getChildAt(i).background = shape(if (i < strength) pal.accent else pal.muted, dp(2).toFloat())
             r.bars.contentDescription = Txt.strength(strength)
             ctx.loading(r.speaker, false, pal.accent) // a reused row never keeps another phrase's «…»
+            ctx.stopLook(r.speaker, false) // nor its square (R63): touched again, it speaks this phrase
             r.speaker.setOnClickListener { onSpeak(LexiconModel.speech(c.fr), it) }
             view.setOnClickListener { onWhy(c.fr, c.ar) }
             return view
