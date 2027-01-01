@@ -28,7 +28,10 @@ class ReportTest {
 
     @Test fun exactlyTheKeysOfTheReview() {
         assertEquals(
-            setOf("week", "minutes", "daysMet", "wpm", "pauses", "missions", "corrections", "toCheck", "raconte", "tests", "lessons", "nextLesson", "tries", "talks", "unreadable"),
+            setOf(
+                "week", "asOf", "minutes", "daysMet", "wpm", "pauses", "missions", "corrections", "toCheck", "raconte", "tests",
+                "lessons", "nextLesson", "tries", "talks", "unreadable", "lightDays",
+            ),
             report().keySet(),
         )
     }
@@ -127,5 +130,34 @@ class ReportTest {
         assertEquals("Moi: chaque 20 mètres", talk.getJSONArray("lines").getString(1))
         assertEquals(102, o.getInt("nextLesson"))
         assertEquals("max_tokens", o.getJSONArray("unreadable").getJSONObject(0).getString("stop"))
+    }
+
+    // R62: the week in progress
+
+    @Test fun aWeekInProgressSaysHowFarItGoesAndLeavesTheDaysToComeNull() {
+        val wednesday = LocalDate.of(2027, 1, 6)
+        val more = Details(asOf = wednesday, daysMeasured = Report.daysMeasured(LocalDate.of(2027, 1, 4), wednesday), lightDays = listOf(LocalDate.of(2027, 1, 5)))
+        val o = JSONObject(Report.weekly("2027-W01", week, emptyList(), emptyList(), emptyList(), emptyList(), more))
+        assertEquals("2027-01-06", o.getString("asOf"))
+        val perDay = o.getJSONObject("minutes").getJSONArray("perDay")
+        assertEquals(listOf(32, 30, 35), (0 until 3).map { perDay.getInt(it) })
+        assertTrue((3 until 7).all { perDay.isNull(it) })
+        assertEquals("2027-01-05", o.getJSONArray("lightDays").getString(0))
+    }
+
+    @Test fun daysMeasuredStayWithinTheWeek() {
+        val monday = LocalDate.of(2027, 1, 4)
+        assertEquals(1, Report.daysMeasured(monday, monday))
+        assertEquals(7, Report.daysMeasured(monday, monday.plusDays(6)))
+        assertEquals(7, Report.daysMeasured(monday, monday.plusDays(20)))
+        assertEquals(0, Report.daysMeasured(monday, monday.minusDays(1)))
+    }
+
+    @Test fun aFinishedWeekIsMeasuredWholeByDefault() {
+        val o = report()
+        assertTrue(o.isNull("asOf"))
+        assertEquals(0, o.getJSONArray("lightDays").length())
+        val perDay = o.getJSONObject("minutes").getJSONArray("perDay")
+        assertTrue((0 until 7).none { perDay.isNull(it) })
     }
 }

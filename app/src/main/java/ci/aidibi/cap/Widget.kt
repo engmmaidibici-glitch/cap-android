@@ -38,7 +38,7 @@ class Widget : AppWidgetProvider() {
 
         private fun views(ctx: Context): RemoteViews {
             val today = Reminders.today(ctx)
-            val w = WidgetModel.build(today.practiceMin, today.talkDone, today.streak, Prefs.times(ctx).morning)
+            val w = WidgetModel.build(today.practiceMin, today.talkDone, today.streak, Prefs.times(ctx).morning, today.plan.light)
             val color = ctx.getColor(
                 when (w.ring) {
                     Ring.RED -> R.color.w_red
@@ -94,7 +94,7 @@ class Widget : AppWidgetProvider() {
             canvas.drawOval(oval, line)
             line.color = color
             // No minutes yet still shows a short arc.
-            val sweep = if (w.ring == Ring.MET) 360f else maxOf(12f, 360f * w.minutes / DayPlan.TARGET_MIN).coerceAtMost(360f)
+            val sweep = if (w.ring == Ring.MET) 360f else maxOf(12f, 360f * w.minutes / w.target).coerceAtMost(360f)
             canvas.drawArc(oval, -90f, sweep, false, line)
 
             val mid = size / 2f
@@ -112,7 +112,7 @@ class Widget : AppWidgetProvider() {
                 }
                 canvas.drawText(w.minutes.toString(), mid, mid + ctx.dp(3), text)
                 text.textSize = ctx.dp(10).toFloat()
-                canvas.drawText(Txt.RING_OF_TARGET, mid, mid + ctx.dp(17), text)
+                canvas.drawText(Txt.ringOf(w.target), mid, mid + ctx.dp(17), text)
             }
             return bitmap
         }

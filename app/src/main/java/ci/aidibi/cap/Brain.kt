@@ -22,7 +22,7 @@ object Brain {
 
     /** Today's lesson for [day], as the home shows it. [logs]: every day since first use. */
     fun today(ctx: Context, bundle: ContentBundle, logs: List<DayLog>, day: LocalDate, teacher: Teacher): Int {
-        val plan = DayPlan.build(HomeModel.dayInput(day, Prefs.firstDay(ctx), logs, Prefs.times(ctx)))
+        val plan = DayPlan.build(HomeModel.dayInput(day, Prefs.firstDay(ctx), logs, Prefs.times(ctx), light = day in Prefs.lightDays(ctx)))
         return HomeModel.lessonOfDay(plan, logs, day, bundle.order, teacher.focusLessonIds)
     }
 

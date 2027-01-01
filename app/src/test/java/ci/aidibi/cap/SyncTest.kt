@@ -125,6 +125,17 @@ class SyncTest {
     }
 
     @Test
+    fun aSyncSendsTheLastWeekAndTheWeekInProgress() {
+        val first = LocalDate.of(2026, 12, 21)
+        // Wednesday: last Sunday's week, and the one that ends next Sunday.
+        assertEquals(listOf(LocalDate.of(2026, 12, 27), LocalDate.of(2027, 1, 3)), SyncReq.weeksToSend(LocalDate.of(2026, 12, 30), first))
+        // Sunday: both are the same week, sent once.
+        assertEquals(listOf(LocalDate.of(2027, 1, 3)), SyncReq.weeksToSend(LocalDate.of(2027, 1, 3), first))
+        // A week that ended before the first day is not sent.
+        assertEquals(listOf(LocalDate.of(2026, 12, 27)), SyncReq.weeksToSend(LocalDate.of(2026, 12, 23), first))
+    }
+
+    @Test
     fun reportIsUploadedOnlyWhenItChanged() {
         val first = SyncReq.hash("me/data", "{\"a\":1}")
         assertTrue(SyncReq.changed("me/data", "{\"a\":1}", ""))

@@ -155,4 +155,43 @@ class ReminderLogicTest {
         assertEquals(listOf(Slot.MORNING, Slot.NOON, Slot.EVENING), ReminderLogic.standing(t.last.minusMinutes(1), t))
         assertEquals(listOf(Slot.MORNING, Slot.NOON, Slot.LAST), ReminderLogic.standing(t.last, t))
     }
+
+    // R59, R60
+
+    private fun light(done: Set<StepKind> = emptySet()) = DayPlan.build(DayInput(D, done, true, false, t, light = true))
+
+    @Test fun aLightDayOnlyRemindsOfTheConversationInTheEvening() {
+        assertFalse(ReminderLogic.shouldNotify(Slot.MORNING, light()))
+        assertFalse(ReminderLogic.shouldNotify(Slot.NOON, light()))
+        assertTrue(ReminderLogic.shouldNotify(Slot.EVENING, light()))
+        assertTrue(ReminderLogic.shouldNotify(Slot.LAST, light()))
+        assertFalse(ReminderLogic.shouldNotify(Slot.EVENING, light(setOf(StepKind.TALK))))
+        assertFalse(ReminderLogic.shouldNotify(Slot.LAST, light(setOf(StepKind.TALK))))
+    }
+
+    @Test fun theTextOfALightDay() {
+        assertEquals(
+            "يوم ورشة: لم تتحدّث بعد" to "محادثة عشر دقائق وينتهي يومك. يبقى هذا التذكير ظاهراً حتى تنهي الجلسة.",
+            ReminderLogic.text(Slot.EVENING, light(), 10),
+        )
+        assertEquals("محادثة عشر دقائق وينتهي يومك.", ReminderLogic.text(Slot.LAST, light(), 10).second)
+    }
+
+    @Test fun theMorningAfterDaysAwayWelcomesInsteadOfAskingAMakeup() {
+        val back = DayPlan.build(DayInput(D, emptySet(), false, false, t, daysAway = 3))
+        assertEquals("أهلاً بعودتك" to "لا تعويض ولا حساب لما فات. محادثة عشر دقائق تكفي لتعود.", ReminderLogic.text(Slot.MORNING, back, 30))
+        assertTrue(ReminderLogic.shouldNotify(Slot.MORNING, back))
+    }
+
+    @Test fun theWidgetOfALightDayIsGreenOnceHeTalks() {
+        assertEquals(
+            WidgetView(Ring.RED, 0, "لم تتحدّث اليوم بعد", "سلسلة 6 أيام في خطر", "", true, 10),
+            WidgetModel.build(0, false, 6, t.morning, light = true),
+        )
+        assertEquals(
+            WidgetView(Ring.MET, 11, "يوم ورشة · أحسنت", "السلسلة: 7 أيام", "موعدك غداً \u20667:05\u2069 مع درس اليوم.", false, 10),
+            WidgetModel.build(11, true, 7, t.morning, light = true),
+        )
+        assertEquals(Ring.MET, WidgetModel.build(4, true, 7, t.morning, light = true).ring) // the talk is the goal, not the minutes
+    }
 }

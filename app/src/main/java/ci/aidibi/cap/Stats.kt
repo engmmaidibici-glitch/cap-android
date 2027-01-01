@@ -29,9 +29,10 @@ object Stats {
 
     /**
      * The week ending on [end]; [days] may hold any dates, and needs the 14 up to [end] for the deltas. A mission
-     * is given each day from [firstDay], the day the app was first opened.
+     * is given each day from [firstDay], the day the app was first opened, up to [asOf]: a week in progress (R62)
+     * has not given the missions of the days still to come.
      */
-    fun week(days: List<DayLog>, end: LocalDate, firstDay: LocalDate): Week {
+    fun week(days: List<DayLog>, end: LocalDate, firstDay: LocalDate, asOf: LocalDate = end): Week {
         val now = window(days, end)
         val before = window(days, end.minusDays(DAYS))
         val byDate = now.associateBy { it.date }
@@ -51,7 +52,7 @@ object Stats {
             // No percentage of a week without pauses.
             pausesPerMinDeltaPct = if (p == null || p0 == null || p0 == 0.0) null else Math.round(100 * (p - p0) / p0).toInt(),
             missionsUsed = now.count { it.missionUsed },
-            missionsGiven = maxOf(0L, ChronoUnit.DAYS.between(start, end) + 1).toInt(),
+            missionsGiven = maxOf(0L, ChronoUnit.DAYS.between(start, minOf(end, asOf)) + 1).toInt(),
             spokenMinutes = tenth(now.sumOf { it.spokenSec } / 60.0),
             pausesPerMin = p?.let { tenth(it) },
         )

@@ -41,7 +41,7 @@ object Reminders {
         val first = Prefs.firstDay(ctx)
         val db = Db(ctx)
         val logs = try { db.days(first, date) } finally { db.close() }
-        val plan = DayPlan.build(HomeModel.dayInput(date, first, logs, Prefs.times(ctx)))
+        val plan = DayPlan.build(HomeModel.dayInput(date, first, logs, Prefs.times(ctx), light = date in Prefs.lightDays(ctx)))
         val talk = logs.firstOrNull { it.date == date }?.talkDone == true
         return Today(date, plan, HomeModel.practiceMin(logs, date), talk, HomeModel.streak(logs, date))
     }
@@ -85,7 +85,7 @@ object Reminders {
     fun show(ctx: Context, slot: Slot, quietly: Boolean = false) {
         val t = today(ctx)
         if (!ReminderLogic.shouldNotify(slot, t.plan)) return
-        val (title, body) = ReminderLogic.text(slot, t.plan, maxOf(0, DayPlan.TARGET_MIN - t.practiceMin))
+        val (title, body) = ReminderLogic.text(slot, t.plan, maxOf(0, t.plan.target - t.practiceMin))
         val manager = ctx.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, Txt.CHANNEL, NotificationManager.IMPORTANCE_DEFAULT))
 

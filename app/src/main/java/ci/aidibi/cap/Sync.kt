@@ -49,6 +49,14 @@ object SyncReq {
     /** The Sunday whose week is reported: [today] on a Sunday, else the one before it. */
     fun lastSunday(today: LocalDate): LocalDate = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
 
+    /**
+     * The Sundays whose weeks a sync sends (R62): the last finished week, so that its late changes still reach the
+     * teacher, and the week in progress up to [today], so that the teacher and the midweek check see it without
+     * waiting for Sunday. A week that ended before [firstDay] has nothing to say and must not replace a real report.
+     */
+    fun weeksToSend(today: LocalDate, firstDay: LocalDate): List<LocalDate> =
+        listOf(lastSunday(today), today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))).distinct().filter { !it.isBefore(firstDay) }
+
     /** What is remembered of an uploaded report; with the repo, so that another repo gets it too. */
     fun hash(repo: String, report: String): String =
         MessageDigest.getInstance("SHA-256").digest("$repo\n$report".toByteArray(Charsets.UTF_8))
@@ -167,6 +175,7 @@ object SyncJob {
             while (true) {
                 val failed = try {
                     sync(app)
+                    Prefs.setLastSyncOk(app, System.currentTimeMillis()) // R61: the home stops warning
                     null
                 } catch (e: ApiError) {
                     e.userMessageAr
@@ -217,15 +226,18 @@ object SyncJob {
     }
 
     private fun upload(ctx: Context, db: Db, sync: Sync, repo: String) {
-        val end = SyncReq.lastSunday(LocalDate.now())
+        val today = LocalDate.now()
         val first = Prefs.firstDay(ctx)
-        // A week before the app was first used has nothing to say, and must not replace a real report.
-        if (end < first) return
-        val report = ReportBuilder.build(db, end, first, Content.fromAssets(ctx))
-        val week = Stats.weekId(end)
-        if (!SyncReq.changed(repo, report, Prefs.reportHash(ctx, week))) return
-        sync.put("reports/$week.json", report.toByteArray(Charsets.UTF_8), "Cap report $week")
-        Prefs.setReportHash(ctx, week, SyncReq.hash(repo, report))
+        val bundle = Content.fromAssets(ctx)
+        val light = Prefs.lightDays(ctx)
+        for (end in SyncReq.weeksToSend(today, first)) {
+            // The week in progress is reported up to today (R62): the days after it are not measured yet.
+            val report = ReportBuilder.build(db, end, first, bundle, asOf = minOf(end, today), lightDays = light)
+            val week = Stats.weekId(end)
+            if (!SyncReq.changed(repo, report, Prefs.reportHash(ctx, week))) continue
+            sync.put("reports/$week.json", report.toByteArray(Charsets.UTF_8), "Cap report $week")
+            Prefs.setReportHash(ctx, week, SyncReq.hash(repo, report))
+        }
     }
 }
 

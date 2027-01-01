@@ -30,10 +30,12 @@ object ReminderLogic {
      * True while what the slot reminds of is not done. The noon reminder can be swiped away at work, so the
      * evening ones also stand for the listening.
      */
-    fun shouldNotify(slot: Slot, plan: Plan): Boolean = when (slot) {
-        Slot.MORNING -> plan.open(StepKind.LESSON, StepKind.MAKEUP) // the makeup is a step only when it is owed
-        Slot.NOON -> plan.open(StepKind.LISTEN)
-        Slot.EVENING, Slot.LAST -> plan.eveningOpen() || plan.open(StepKind.LISTEN)
+    fun shouldNotify(slot: Slot, plan: Plan): Boolean = when {
+        // R60: a light day asks for the conversation alone, so only the evening ones speak, and only until it is done.
+        plan.light -> (slot == Slot.EVENING || slot == Slot.LAST) && plan.open(StepKind.TALK)
+        slot == Slot.MORNING -> plan.open(StepKind.LESSON, StepKind.MAKEUP) // the makeup is a step only when it is owed
+        slot == Slot.NOON -> plan.open(StepKind.LISTEN)
+        else -> plan.eveningOpen() || plan.open(StepKind.LISTEN)
     }
 
     /** The slots whose reminders may be on the screen at [now]: the last one takes the evening one's place. */
@@ -46,10 +48,16 @@ object ReminderLogic {
         if (now > QUIET_FROM.minusMinutes(REPOST_MIN)) null else now.plusMinutes(REPOST_MIN)
 
     /** (title, body) of the slot's notification. */
-    fun text(slot: Slot, plan: Plan, minutesLeft: Int): Pair<String, String> = when (slot) {
+    fun text(slot: Slot, plan: Plan, minutesLeft: Int): Pair<String, String> =
+        if (plan.light) Txt.REMIND_LIGHT_TITLE to Txt.REMIND_LIGHT + (if (slot == Slot.EVENING) " " + Txt.REMIND_EVENING_STAYS else "")
+        else usualText(slot, plan, minutesLeft)
+
+    private fun usualText(slot: Slot, plan: Plan, minutesLeft: Int): Pair<String, String> = when (slot) {
         Slot.MORNING ->
             if (plan.steps.any { it.kind == StepKind.MAKEUP && it.state != StepState.DONE })
                 Txt.MISSED_DAY to Txt.REMIND_MAKEUP
+            else if (plan.welcomeBack && plan.steps.none { it.state == StepState.DONE })
+                Txt.REMIND_WELCOME_TITLE to Txt.REMIND_WELCOME
             else Txt.STEP_LESSON to Txt.REMIND_MORNING
         Slot.NOON -> Txt.REMIND_NOON_TITLE to Txt.REMIND_NOON
         Slot.EVENING ->
@@ -66,16 +74,28 @@ object ReminderLogic {
 /** The widget's ring: not talked today (red), talked but under the target (accent), both done (green). */
 enum class Ring { RED, GOING, MET }
 
-/** What the widget says; [note] is empty when there is nothing to add. */
-data class WidgetView(val ring: Ring, val minutes: Int, val title: String, val sub: String, val note: String, val talkButton: Boolean)
+/** What the widget says; [note] is empty when there is nothing to add; [target]: the day's goal in minutes. */
+data class WidgetView(
+    val ring: Ring,
+    val minutes: Int,
+    val title: String,
+    val sub: String,
+    val note: String,
+    val talkButton: Boolean,
+    val target: Int = DayPlan.TARGET_MIN,
+)
 
 /** The widget of artboard «7 · التذكيرات», worked out from the day. Pure, tested on the JVM. */
 object WidgetModel {
-    /** Red until today's conversation, whatever else was practised: without it the day counts as missed. */
-    fun build(minutes: Int, talkDone: Boolean, streak: Int, morning: LocalTime): WidgetView {
+    /**
+     * Red until today's conversation, whatever else was practised: without it the day counts as missed. On a
+     * light day (R60) the conversation is the whole goal, so it turns green with it.
+     */
+    fun build(minutes: Int, talkDone: Boolean, streak: Int, morning: LocalTime, light: Boolean = false): WidgetView {
+        val target = if (light) StepKind.TALK.minutes else DayPlan.TARGET_MIN
         val ring = when {
             !talkDone -> Ring.RED
-            minutes < DayPlan.TARGET_MIN -> Ring.GOING
+            !light && minutes < target -> Ring.GOING
             else -> Ring.MET
         }
         val sub = when {
@@ -84,11 +104,11 @@ object WidgetModel {
             else -> Txt.STREAK_START
         }
         val title = when {
-            ring == Ring.MET -> Txt.goalMet(minutes, DayPlan.TARGET_MIN)
+            ring == Ring.MET -> if (light) Txt.LIGHT_MET else Txt.goalMet(minutes, target)
             !talkDone -> Txt.NOT_TALKED
-            else -> Txt.minutesLeft(DayPlan.TARGET_MIN - minutes)
+            else -> Txt.minutesLeft(target - minutes)
         }
         val note = if (ring == Ring.MET) Txt.tomorrowAt("${morning.hour}:" + morning.minute.toString().padStart(2, '0')) else ""
-        return WidgetView(ring, minutes, title, sub, note, !talkDone)
+        return WidgetView(ring, minutes, title, sub, note, !talkDone, target)
     }
 }

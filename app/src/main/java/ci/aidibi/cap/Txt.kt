@@ -25,6 +25,34 @@ object Txt {
     /** Followed by the next step's name and a full stop. */
     const val NEXT_NOW = "الجلسة التالية الآن: "
     const val MAKEUP_FIRST = "يوم فائت: ابدأ بالتعويض."
+    /** R59: back after days away; followed by the next step when there is one. */
+    const val WELCOME_BACK = "أهلاً بعودتك. لا تعويض اليوم: تابِع من حيث توقّفت."
+    // R60: «يوم ورشة»
+    const val LIGHT_DAY = "يوم ورشة"
+    const val LIGHT_OFFER = "يوم مزدحم بالعمل؟ اجعله «يوم ورشة»: تكفي المحادثة وحدها اليوم (10 دقائق)."
+    const val LIGHT_TAKE = "اجعله يوم ورشة"
+    /** Followed by the next step when there is one. */
+    const val LIGHT_ON = "يوم ورشة: تكفي المحادثة وحدها اليوم."
+    const val LIGHT_DONE = "أنجزتَ المطلوب في يوم الورشة. ما بقي اختياري."
+    const val LIGHT_CANCEL = "إلغاء يوم الورشة"
+    const val LIGHT_USED_UP = "استعملتَ أيام الورشة المتاحة لهذا الأسبوع."
+    /** The widget's title once the light day's conversation is done. */
+    const val LIGHT_MET = "يوم ورشة · أحسنت"
+
+    /** How many light days are left this week (1 or more). */
+    fun lightLeft(n: Int): String = when (n) {
+        1 -> "يبقى لك يوم ورشة واحد هذا الأسبوع."
+        2 -> "يبقى لك يوما ورشة هذا الأسبوع."
+        else -> "يبقى لك $n أيام ورشة هذا الأسبوع."
+    }
+
+    // R61: the teacher cannot see him
+    const val SYNC_NO_TOKEN_HOME = "لا يصل تقريرك إلى الأستاذ: رمز GitHub غير مضبوط. اضغط هنا لضبطه."
+
+    /** [n]: days since the last sync that worked (7 or more); null when none ever did. */
+    fun syncStale(n: Int?): String =
+        if (n == null) "لم تنجح أي مزامنة بعد، فلا يرى الأستاذ أسبوعك. اضغط هنا ثم «مزامنة الآن»."
+        else "آخر مزامنة ناجحة قبل " + days(n) + "، فلا يرى الأستاذ أسبوعك. اضغط هنا ثم «مزامنة الآن»."
     const val SLOT_MORNING = "الصباح"
     const val SLOT_NOON = "الظهر"
     const val SLOT_EVENING = "المساء"
@@ -514,12 +542,18 @@ object Txt {
     const val REMIND_EVENING_STAYS = "يبقى هذا التذكير ظاهراً حتى تنهي الجلسة."
     const val REMIND_LAST_TITLE = "آخر تذكير اليوم"
     const val REMIND_LAST = "جلسة المساء ما زالت مفتوحة."
+    /** R59: the morning after days away. */
+    const val REMIND_WELCOME_TITLE = "أهلاً بعودتك"
+    const val REMIND_WELCOME = "لا تعويض ولا حساب لما فات. محادثة عشر دقائق تكفي لتعود."
+    /** R60: the evening of a light day whose conversation is not done. */
+    const val REMIND_LIGHT_TITLE = "يوم ورشة: لم تتحدّث بعد"
+    const val REMIND_LIGHT = "محادثة عشر دقائق وينتهي يومك."
 
     // The widget (artboard 7)
     const val NOT_TALKED = "لم تتحدّث اليوم بعد"
     const val STREAK_START = "ابدأ سلسلتك اليوم"
-    /** Under the «0» of the empty ring. */
-    const val RING_OF_TARGET = "/ 30 د"
+    /** Under the minutes of the ring, for the day's goal: «/ 30 د», «/ 10 د» on a light day (R60). */
+    fun ringOf(target: Int): String = "/ $target د"
 
     fun streak(n: Int): String = "السلسلة: " + days(n)
 

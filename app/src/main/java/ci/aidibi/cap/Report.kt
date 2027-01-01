@@ -30,6 +30,12 @@ data class Details(
     val tries: List<TryRow> = emptyList(),
     val talks: List<TalkLine> = emptyList(),
     val unreadable: List<BadAnswer> = emptyList(),
+    /** R62: the last day the report covers; before Sunday while the week is in progress. Null: not said (older reports). */
+    val asOf: LocalDate? = null,
+    /** How many of the week's 7 days are measured: the days after [asOf] are null in `perDay`, never 0. */
+    val daysMeasured: Int = 7,
+    /** R60: the «يوم ورشة» days of the week, whose goal was the conversation alone. */
+    val lightDays: List<LocalDate> = emptyList(),
 )
 
 /**
@@ -45,7 +51,8 @@ object Report {
     fun weekly(id: String, w: Week, points: List<Point>, unsure: List<String>, raconte: List<StoryLine>, tests: List<TestLine>, more: Details = Details()): String =
         JSONObject()
             .put("week", id)
-            .put("minutes", JSONObject().put("perDay", array(w.minutesPerDay)).put("total", w.total))
+            .put("asOf", orNull(more.asOf?.toString()))
+            .put("minutes", JSONObject().put("perDay", array(w.minutesPerDay.mapIndexed { i, m -> if (i < more.daysMeasured) m else JSONObject.NULL })).put("total", w.total))
             .put("daysMet", w.daysMet)
             .put("wpm", JSONObject().put("value", orNull(w.wpm)).put("delta", orNull(w.wpmDelta)).put("spokenMinutes", w.spokenMinutes))
             .put("pauses", JSONObject().put("perMinDeltaPct", orNull(w.pausesPerMinDeltaPct)).put("perMin", orNull(w.pausesPerMin)))
@@ -72,7 +79,12 @@ object Report {
             .put("unreadable", array(more.unreadable.map {
                 JSONObject().put("date", it.date.toString()).put("task", it.task).put("stop", it.stop).put("text", it.text)
             }))
+            .put("lightDays", array(more.lightDays.map { it.toString() }))
             .toString(2)
+
+    /** The days of the week starting on [from] that are measured by [asOf]: 0 to 7. */
+    fun daysMeasured(from: LocalDate, asOf: LocalDate): Int =
+        (java.time.temporal.ChronoUnit.DAYS.between(from, asOf) + 1).coerceIn(0L, 7L).toInt()
 
     /** JSONObject drops a key given a Kotlin null; the review must see it. */
     private fun orNull(v: Any?): Any = v ?: JSONObject.NULL
@@ -82,14 +94,22 @@ object Report {
 
 /** Puts the report of the 7 days ending on a date together from the database. */
 object ReportBuilder {
-    /** [firstDay]: the day the app was first opened (Prefs.firstDay). */
-    fun build(db: Db, end: LocalDate, firstDay: LocalDate, bundle: ContentBundle): String {
+    /**
+     * [firstDay]: the day the app was first opened (Prefs.firstDay). [asOf]: the last day measured, [end] for a
+     * finished week, today for the week in progress (R62). [lightDays]: every «يوم ورشة» kept (R60).
+     */
+    fun build(db: Db, end: LocalDate, firstDay: LocalDate, bundle: ContentBundle, asOf: LocalDate = end, lightDays: Set<LocalDate> = emptySet()): String {
         val from = end.minusDays(6)
-        val week = Stats.week(db.days(end.minusDays(13), end), end, firstDay)
+        val week = Stats.week(db.days(end.minusDays(13), end), end, firstDay, asOf)
         val (points, unsure) = Report.split(db.pointsBetween(from, end))
         val tests = db.tests().filter { it.date >= from && it.date <= end }
             .map { TestLine(it.date, it.words, it.seconds, it.pauses, it.transcript) }
-        return Report.weekly(Stats.weekId(end), week, points, unsure, db.raconteBetween(from, end), tests, details(db, from, end, firstDay, bundle))
+        val more = details(db, from, end, firstDay, bundle).copy(
+            asOf = asOf,
+            daysMeasured = Report.daysMeasured(from, asOf),
+            lightDays = LightDay.between(lightDays, from, minOf(end, asOf)),
+        )
+        return Report.weekly(Stats.weekId(end), week, points, unsure, db.raconteBetween(from, end), tests, more)
     }
 
     private fun details(db: Db, from: LocalDate, end: LocalDate, firstDay: LocalDate, bundle: ContentBundle): Details {

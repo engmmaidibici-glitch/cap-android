@@ -217,4 +217,55 @@ class HomeModelTest {
         val todayNotDone = (1..74).map { log(D.minusDays(it.toLong()), setOf("TALK")) } + log(D, setOf("LESSON"))
         assertEquals(74, HomeModel.streak(todayNotDone, D))
     }
+
+    // R59: days away
+
+    @Test fun daysAwayCountBackToTheLastConversationOrTheFirstDay() {
+        val first = D.minusDays(10)
+        assertEquals(0, HomeModel.daysAway(listOf(log(D.minusDays(1), setOf("TALK"))), D, first))
+        assertEquals(1, HomeModel.daysAway(listOf(log(D.minusDays(2), setOf("TALK")), log(D.minusDays(1), setOf("LESSON"))), D, first))
+        assertEquals(4, HomeModel.daysAway(listOf(log(D.minusDays(5), setOf("TALK"))), D, first))
+        assertEquals(10, HomeModel.daysAway(emptyList(), D, first)) // nothing since the first day
+        assertEquals(0, HomeModel.daysAway(emptyList(), D, D)) // today is the first day
+        assertEquals(1, HomeModel.daysAway(emptyList(), D, D.minusDays(1)))
+    }
+
+    @Test fun theDayInputCarriesTheDaysAwayAndTheLightDay() {
+        val i = HomeModel.dayInput(D, D.minusDays(10), listOf(log(D.minusDays(4), setOf("TALK"))), ReminderTimes(), light = true)
+        assertEquals(3, i.daysAway)
+        assertTrue(i.light)
+        assertTrue(DayPlan.build(i).welcomeBack)
+    }
+
+    @Test fun theHeroWelcomesHimBackUntilHeDoesAStep() {
+        val back = DayPlan.build(DayInput(D, emptySet(), false, false, ReminderTimes(), daysAway = 5))
+        assertEquals("أهلاً بعودتك. لا تعويض اليوم: تابِع من حيث توقّفت. الجلسة التالية الآن: درس اليوم.", HomeModel.hero(back, 0, 0).line)
+        val started = DayPlan.build(DayInput(D, setOf(LESSON), false, false, ReminderTimes(), daysAway = 5))
+        assertEquals("تبقّى 27 دقيقة. الجلسة التالية الآن: جُمل يومك.", HomeModel.hero(started, 3, 0).line)
+    }
+
+    // R60: «يوم ورشة»
+
+    @Test fun theHeroOfALightDay() {
+        val open = DayPlan.build(DayInput(D, setOf(LESSON), true, false, ReminderTimes(), light = true))
+        val h = HomeModel.hero(open, 3, 4)
+        assertEquals(10, h.target)
+        assertEquals("يوم ورشة: تكفي المحادثة وحدها اليوم. الجلسة التالية الآن: محادثة.", h.line)
+        val done = DayPlan.build(DayInput(D, setOf(TALK), true, false, ReminderTimes(), light = true))
+        assertEquals("أنجزتَ المطلوب في يوم الورشة. ما بقي اختياري.", HomeModel.hero(done, 11, 5).line)
+    }
+
+    // R61: the teacher cannot see him
+
+    @Test fun syncWarningWithoutATokenOrAfterAWeekWithoutASyncThatWorked() {
+        assertEquals("لا يصل تقريرك إلى الأستاذ: رمز GitHub غير مضبوط. اضغط هنا لضبطه.", HomeModel.syncWarning(false, D, D.minusDays(30), D))
+        assertEquals(null, HomeModel.syncWarning(true, D.minusDays(6), D.minusDays(30), D))
+        assertEquals(
+            "آخر مزامنة ناجحة قبل 7 أيام، فلا يرى الأستاذ أسبوعك. اضغط هنا ثم «مزامنة الآن».",
+            HomeModel.syncWarning(true, D.minusDays(7), D.minusDays(30), D),
+        )
+        // None ever worked: counted from the first day, so a new phone is not warned at once.
+        assertEquals(null, HomeModel.syncWarning(true, null, D.minusDays(3), D))
+        assertTrue(HomeModel.syncWarning(true, null, D.minusDays(8), D)!!.startsWith("لم تنجح أي مزامنة بعد"))
+    }
 }

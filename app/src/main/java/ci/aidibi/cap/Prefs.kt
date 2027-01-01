@@ -76,6 +76,21 @@ object Prefs {
     fun lastSync(ctx: Context): Long = sp(ctx).getLong("last_sync", 0L)
     fun setLastSync(ctx: Context, v: Long) { sp(ctx).edit().putLong("last_sync", v).apply() }
 
+    /** When the last sync that worked ended, in epoch milliseconds; 0 when none did (R61). */
+    fun lastSyncOk(ctx: Context): Long = sp(ctx).getLong("last_sync_ok", 0L)
+    fun setLastSyncOk(ctx: Context, v: Long) { sp(ctx).edit().putLong("last_sync_ok", v).apply() }
+
+    /** The «يوم ورشة» days (R60). Only the last [LIGHT_KEEP_DAYS] days are kept: the report needs one week. */
+    fun lightDays(ctx: Context): Set<LocalDate> =
+        str(ctx, "light_days").split(",").mapNotNull { try { LocalDate.parse(it.trim()) } catch (e: Exception) { null } }.toSet()
+
+    fun setLight(ctx: Context, date: LocalDate, on: Boolean) {
+        val days = (if (on) lightDays(ctx) + date else lightDays(ctx) - date).filter { !it.isBefore(date.minusDays(LIGHT_KEEP_DAYS)) }
+        put(ctx, "light_days", days.sorted().joinToString(","))
+    }
+
+    private const val LIGHT_KEEP_DAYS = 60L
+
     /** The hash of the report last uploaded for [weekId], "" when none was. */
     fun reportHash(ctx: Context, weekId: String): String = str(ctx, "report_hash_$weekId")
     fun setReportHash(ctx: Context, weekId: String, v: String) = put(ctx, "report_hash_$weekId", v)

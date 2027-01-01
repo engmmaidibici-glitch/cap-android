@@ -11,8 +11,10 @@ import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * The «اليوم» tab, as artboard «1 · الرئيسية»: the date and greeting with Cap on the other side, the blue goal
@@ -37,6 +39,8 @@ class HomeScreen(
     private val explainer: Explainer,
     /** Opens another screen: the lessons, the bedtime loop, a past day. */
     private val onOpen: (Intent) -> Unit,
+    /** Something on this screen changed the day (a «يوم ورشة» taken or cancelled): it is built again. */
+    private val onChanged: () -> Unit = {},
 ) {
     private fun dp(v: Int) = ctx.dp(v)
     private var today: LocalDate = LocalDate.now()
@@ -46,12 +50,14 @@ class HomeScreen(
         today = now.toLocalDate()
         val first = Prefs.firstDay(ctx)
         val logs = db.days(first, today) // all history since first use: a few hundred rows at most
-        val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(ctx), Prefs.passed(ctx, today)))
+        val lightDays = Prefs.lightDays(ctx)
+        val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(ctx), Prefs.passed(ctx, today), today in lightDays))
         val focus = (db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT).focusLessonIds
         val lessonNo = HomeModel.lessonOfDay(plan, logs, today, bundle.order, focus)
         val lesson = bundle.lesson(lessonNo)
         val taught = HomeModel.taught(logs, today, lessonNo)
-        val hero = HomeModel.hero(plan, HomeModel.practiceMin(logs, today), HomeModel.streak(logs, today))
+        val practiceMin = HomeModel.practiceMin(logs, today)
+        val hero = HomeModel.hero(plan, practiceMin, HomeModel.streak(logs, today))
 
         // The ring of the step to do now reaches past the timeline's edge into this padding.
         val page = ctx.column().apply {
@@ -61,7 +67,9 @@ class HomeScreen(
         }
         page.addView(header(now), lp(MATCH, WRAP))
         keyWarning()?.let { page.addView(it, lp(MATCH, WRAP, t = dp(12))) }
+        syncWarning(first)?.let { page.addView(it, lp(MATCH, WRAP, t = dp(12))) }
         page.addView(heroCard(hero), lp(MATCH, WRAP, t = dp(12)))
+        lightCard(plan, lightDays, goalMet = plan.talkDone && practiceMin >= DayPlan.TARGET_MIN)?.let { page.addView(it, lp(MATCH, WRAP, t = dp(10))) }
         for (m in Reviews.missing(db, today)) page.addView(missingCard(m), lp(MATCH, WRAP, t = dp(10)))
         page.addView(ctx.label(Txt.TODAY_PLAN, 13f, pal.quiet, 700), lp(MATCH, WRAP, t = dp(12)))
         page.addView(timeline(plan, lesson, lessonNo, missionChunk(lessonNo, today, taught)), lp(MATCH, WRAP, t = dp(12)))
@@ -146,6 +154,47 @@ class HomeScreen(
         }
         c.addView(ctx.label(Txt.keyExpiry(days), 14f, pal.orangeInk, 700, 4), lp(MATCH, WRAP))
         return c
+    }
+
+    /** R61: the weekly teacher cannot see him (no token, or no sync that worked for a week); a touch opens Settings. */
+    private fun syncWarning(first: LocalDate): View? {
+        val ok = Prefs.lastSyncOk(ctx).takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+        val text = HomeModel.syncWarning(Prefs.githubToken(ctx).isNotBlank(), ok, first, today) ?: return null
+        val c = ctx.card(pal, pal.redSoft).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onSettings() }
+        }
+        c.addView(ctx.label(text, 14f, pal.red, 700, 4), lp(MATCH, WRAP))
+        return c
+    }
+
+    /**
+     * R60: «يوم ورشة». Offered while the full goal is not met and the week still has one; once taken, it says so
+     * and can be cancelled the same day. When the week's are used up, a quiet line says why there is no offer.
+     */
+    private fun lightCard(plan: Plan, days: Set<LocalDate>, goalMet: Boolean): View? {
+        val c = ctx.card(pal, pal.accentSoft)
+        when {
+            plan.light -> {
+                c.addView(ctx.label(Txt.LIGHT_DAY, 14f, pal.accent, 700), lp(MATCH, WRAP))
+                c.addView(ctx.pill(Txt.LIGHT_CANCEL, pal.card, pal.accent, 13f).apply { setOnClickListener { setLight(false) } }, lp(MATCH, dp(40), t = dp(8)))
+            }
+            LightDay.canTake(days, today, goalMet) -> {
+                c.addView(ctx.label(Txt.LIGHT_OFFER, 14f, pal.ink, 600, 4), lp(MATCH, WRAP))
+                c.addView(ctx.label(Txt.lightLeft(LightDay.left(days, today)), 12f, pal.quiet, 400, 2), lp(MATCH, WRAP, t = dp(4)))
+                c.addView(ctx.pill(Txt.LIGHT_TAKE, pal.accent, pal.onAccent, 14f).apply { setOnClickListener { setLight(true) } }, lp(MATCH, dp(44), t = dp(10)))
+            }
+            !goalMet -> return ctx.label(Txt.LIGHT_USED_UP, 12f, pal.quiet, 400, 2)
+            else -> return null
+        }
+        return c
+    }
+
+    private fun setLight(on: Boolean) {
+        Prefs.setLight(ctx, today, on)
+        Reminders.stepDone(ctx) // the reminders and the widget follow the day's new goal
+        onChanged()
     }
 
     /** A past day whose review or better version never came: said here until he asks for it. */

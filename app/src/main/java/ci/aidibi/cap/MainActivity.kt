@@ -77,7 +77,7 @@ class MainActivity : Activity() {
         val today = LocalDate.now()
         val first = Prefs.firstDay(this)
         val logs = db.days(minOf(first, today), today)
-        val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(this)))
+        val plan = DayPlan.build(HomeModel.dayInput(today, first, logs, Prefs.times(this), light = today in Prefs.lightDays(this)))
         val focus = (db.teacherJson()?.let { TeacherJson.parse(it) } ?: TeacherJson.DEFAULT).focusLessonIds
         val n = HomeModel.lessonOfDay(plan, logs, today, bundle.order, focus)
         val lesson = bundle.lesson(n)
@@ -171,7 +171,7 @@ class MainActivity : Activity() {
             return
         }
         val page = when (tab) {
-            0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed, { fr, v -> speak(fr, v) }, ::reopen, explainer, ::open).build()
+            0 -> HomeScreen(this, pal, db, bundle, ::openSettings, ::start, ::missionUsed, { fr, v -> speak(fr, v) }, ::reopen, explainer, ::open, ::render).build()
             1 -> TalkTab(this, pal, bundle, ::openTalk).build()
             else -> ProgressScreen(this, pal, db, player) { open(DayActivity.of(this, it)) }.build()
         }

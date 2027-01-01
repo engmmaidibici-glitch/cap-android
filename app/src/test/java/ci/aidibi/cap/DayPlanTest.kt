@@ -20,8 +20,8 @@ import org.junit.Test
 class DayPlanTest {
     private val D = LocalDate.of(2026, 12, 21)
 
-    private fun i(done: Set<StepKind> = emptySet(), yesterday: Boolean = true, first: Boolean = false, passed: Set<StepKind> = emptySet()) =
-        DayInput(D, done, yesterday, first, ReminderTimes(), passed)
+    private fun i(done: Set<StepKind> = emptySet(), yesterday: Boolean = true, first: Boolean = false, passed: Set<StepKind> = emptySet(), light: Boolean = false) =
+        DayInput(D, done, yesterday, first, ReminderTimes(), passed, light = light)
 
     private val usual = listOf(LESSON, MON_JOUR, MISSION, LISTEN, TALK, RACONTE, REVIEW)
 
@@ -208,5 +208,94 @@ class DayPlanTest {
         assertEquals(0, Streak.count(daysBefore(6) - D.minusDays(1), D))
         assertEquals(1, Streak.count(mapOf(D to true), D))
         assertEquals(0, Streak.count(emptyMap(), D))
+    }
+
+    // R59: the day he comes back
+
+    private fun away(n: Int, done: Set<StepKind> = emptySet(), light: Boolean = false) =
+        DayPlan.build(DayInput(D, done, yesterdayTalkDone = n == 0, isFirstDay = false, times = ReminderTimes(), daysAway = n, light = light))
+
+    @Test fun oneDayAwayStillOwesTheMakeup() {
+        val p = away(1)
+        assertTrue(p.makeupRequired); assertFalse(p.welcomeBack)
+        assertEquals(MAKEUP, p.next!!.kind)
+    }
+
+    @Test fun backAfterTwoDaysOrMoreOwesNothingAndWelcomesHim() {
+        for (n in listOf(2, 7, 60)) {
+            val p = away(n)
+            assertFalse("$n days", p.makeupRequired); assertFalse(p.holdLesson); assertTrue(p.welcomeBack)
+            assertEquals(usual, p.steps.map { it.kind })
+            assertEquals(LESSON, p.next!!.kind)
+            assertEquals(30, p.steps.sumOf { it.kind.minutes })
+        }
+    }
+
+    @Test fun theFirstDayIsNeverAReturn() {
+        val p = DayPlan.build(DayInput(D, emptySet(), false, true, ReminderTimes(), daysAway = 5))
+        assertFalse(p.welcomeBack); assertFalse(p.makeupRequired)
+    }
+
+    @Test fun daysAwayDefaultsFromYesterday() {
+        assertEquals(1, DayInput(D, emptySet(), false, false, ReminderTimes()).daysAway)
+        assertEquals(0, DayInput(D, emptySet(), true, false, ReminderTimes()).daysAway)
+        assertEquals(0, DayInput(D, emptySet(), false, true, ReminderTimes()).daysAway)
+    }
+
+    // R60: «يوم ورشة»
+
+    @Test fun aLightDayPutsTheConversationFirstWithATenMinuteGoal() {
+        val p = DayPlan.build(i(light = true))
+        assertTrue(p.light)
+        assertEquals(TALK, p.next!!.kind)
+        assertEquals(10, p.target)
+        assertEquals(usual, p.steps.map { it.kind }) // the other steps stay, for whoever wants them
+        assertEquals(30, DayPlan.build(i()).target)
+    }
+
+    @Test fun onALightDayTheRestIsOpenOnceTheConversationIsDone() {
+        val p = DayPlan.build(i(done = setOf(TALK), light = true))
+        assertTrue(p.talkDone)
+        assertEquals(LESSON, p.next!!.kind)
+    }
+
+    @Test fun aLightDayOwesNoMakeupButKeepsOneAlreadyDone() {
+        val owed = DayPlan.build(i(yesterday = false, light = true))
+        assertFalse(owed.makeupRequired); assertFalse(owed.holdLesson)
+        assertEquals(usual, owed.steps.map { it.kind })
+        val done = DayPlan.build(i(done = setOf(MAKEUP), yesterday = false, light = true))
+        assertEquals(StepState.DONE, done.steps.first { it.kind == MAKEUP }.state)
+        assertFalse(done.holdLesson)
+    }
+
+    @Test fun aLightDayWithTheConversationPassedMovesOn() {
+        assertEquals(LESSON, DayPlan.build(i(passed = setOf(TALK), light = true)).next!!.kind)
+    }
+
+    private val mon = LocalDate.of(2026, 12, 28) // a Monday
+
+    @Test fun twoLightDaysAWeekMondayToSunday() {
+        assertEquals(2, LightDay.PER_WEEK)
+        val used = setOf(mon, mon.plusDays(2))
+        assertEquals(2, LightDay.usedInWeek(used, mon.plusDays(6)))
+        assertEquals(0, LightDay.left(used, mon.plusDays(4)))
+        assertFalse(LightDay.canTake(used, mon.plusDays(4), goalMet = false))
+        // The next Monday starts afresh; last Sunday belongs to the week before.
+        assertEquals(2, LightDay.left(used, mon.plusDays(7)))
+        assertEquals(0, LightDay.usedInWeek(setOf(mon.minusDays(1)), mon))
+    }
+
+    @Test fun aLightDayIsNotOfferedTwiceOrOnceTheGoalIsMet() {
+        assertEquals(2, LightDay.left(emptySet(), mon))
+        assertEquals(1, LightDay.left(setOf(mon), mon.plusDays(1)))
+        assertEquals(0, LightDay.left(setOf(mon), mon)) // today already is one
+        assertTrue(LightDay.canTake(emptySet(), mon, goalMet = false))
+        assertFalse(LightDay.canTake(emptySet(), mon, goalMet = true))
+    }
+
+    @Test fun theReportNamesTheWeeksLightDaysInOrder() {
+        val days = setOf(mon.plusDays(3), mon.minusDays(2), mon)
+        assertEquals(listOf(mon, mon.plusDays(3)), LightDay.between(days, mon, mon.plusDays(6)))
+        assertEquals(listOf(mon), LightDay.between(days, mon, mon.plusDays(2)))
     }
 }

@@ -13,14 +13,20 @@ object HomeModel {
     /** Between the parts of a step's line. */
     const val SEP = " · "
     fun hero(plan: Plan, practiceMin: Int, streak: Int): Hero {
-        val target = DayPlan.TARGET_MIN
+        val target = plan.target
         val left = Txt.minutesLeft(maxOf(0, target - practiceMin))
         val next = plan.next
+        val nextLine = next?.let { Txt.NEXT_NOW + stepLabel(it, null) + "." }
         // A makeup he moved past (R51) no longer leads the line: the next step does.
         val makeupPending = plan.makeupRequired && plan.steps.any { it.kind == StepKind.MAKEUP && it.state == StepState.NOW }
         val line = when {
+            // R60: the conversation is the whole goal; once it is done the rest is his choice.
+            plan.light && plan.talkDone -> Txt.LIGHT_DONE
+            plan.light -> listOfNotNull(Txt.LIGHT_ON, nextLine).joinToString(" ")
             makeupPending -> left + ". " + Txt.MAKEUP_FIRST
-            next != null -> left + ". " + Txt.NEXT_NOW + stepLabel(next, null) + "."
+            // R59: back after days away, and nothing done yet today: a welcome, not a debt.
+            plan.welcomeBack && plan.steps.none { it.state == StepState.DONE } -> listOfNotNull(Txt.WELCOME_BACK, nextLine).joinToString(" ")
+            nextLine != null -> "$left. $nextLine"
             else -> left
         }
         return Hero(practiceMin, target, streak, line)
@@ -110,11 +116,48 @@ object HomeModel {
      * The day's input for [DayPlan.build] from the stored days ([logs] may hold any dates); step names that are no
      * longer steps are ignored. [passed]: the steps he moved past today (R51).
      */
-    fun dayInput(today: LocalDate, firstDay: LocalDate, logs: List<DayLog>, times: ReminderTimes, passed: Set<StepKind> = emptySet()): DayInput {
+    fun dayInput(
+        today: LocalDate,
+        firstDay: LocalDate,
+        logs: List<DayLog>,
+        times: ReminderTimes,
+        passed: Set<StepKind> = emptySet(),
+        light: Boolean = false,
+    ): DayInput {
         val names = StepKind.values().associateBy { it.name }
         val done = logs.firstOrNull { it.date == today }?.doneSteps.orEmpty().mapNotNull { names[it] }.toSet()
         val yesterdayTalk = logs.firstOrNull { it.date == today.minusDays(1) }?.talkDone == true
-        return DayInput(today, done, yesterdayTalk, firstDay == today, times, passed)
+        return DayInput(today, done, yesterdayTalk, firstDay == today, times, passed, daysAway(logs, today, firstDay), light)
+    }
+
+    /**
+     * The days in a row just before [today] without a conversation (R59), counted back to [firstDay] and no
+     * further: 0 when yesterday had one, 1 when only yesterday was missed.
+     */
+    fun daysAway(logs: List<DayLog>, today: LocalDate, firstDay: LocalDate): Int {
+        val talked = logs.filter { it.talkDone }.mapTo(HashSet()) { it.date }
+        var day = today.minusDays(1)
+        var n = 0
+        while (!day.isBefore(firstDay) && day !in talked) {
+            n++
+            day = day.minusDays(1)
+        }
+        return n
+    }
+
+    /** After this many days without a sync that worked, the home says the teacher cannot see the week (R61). */
+    const val SYNC_STALE_DAYS = 7
+
+    /**
+     * What the home says when the weekly teacher cannot see him (R61): no GitHub token, or no sync that worked
+     * for [SYNC_STALE_DAYS] days ([lastOk] null: none ever did, so the count runs from the first day). Null:
+     * nothing to say.
+     */
+    fun syncWarning(hasToken: Boolean, lastOk: LocalDate?, firstDay: LocalDate, today: LocalDate): String? {
+        if (!hasToken) return Txt.SYNC_NO_TOKEN_HOME
+        val days = ChronoUnit.DAYS.between(lastOk ?: firstDay, today).toInt()
+        if (days < SYNC_STALE_DAYS) return null
+        return Txt.syncStale(if (lastOk == null) null else days)
     }
 
     /** Days in a row with a conversation, from all the stored days ([logs]: every day since first use). */

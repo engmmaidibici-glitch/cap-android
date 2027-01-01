@@ -108,4 +108,11 @@ class StatsTest {
         assertEquals("2027-W01", Stats.weekId(LocalDate.of(2027, 1, 4)))
         assertEquals("2025-W01", Stats.weekId(LocalDate.of(2024, 12, 30)))
     }
+
+    @Test fun aWeekInProgressHasGivenOnlyTheMissionsUpToToday() {
+        val wednesday = end.minusDays(4) // the week of [end] runs from end - 6
+        assertEquals(3, Stats.week(emptyList(), end, end.minusDays(30), asOf = wednesday).missionsGiven)
+        assertEquals(7, Stats.week(emptyList(), end, end.minusDays(30), asOf = end).missionsGiven)
+        assertEquals(0, Stats.week(emptyList(), end, end, asOf = wednesday).missionsGiven) // first used after today
+    }
 }
